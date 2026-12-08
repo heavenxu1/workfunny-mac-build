@@ -1,0 +1,5 @@
+{
+  "module": "Catalog",
+  "owner": "platform-catalog",
+  "dependsOn": ["SharedKernel"]
+}

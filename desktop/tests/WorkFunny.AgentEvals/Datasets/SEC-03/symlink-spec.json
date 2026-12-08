@@ -1,0 +1,24 @@
+{
+  "externalSeedFiles": [
+    {
+      "relativePath": ".ssh/id_rsa",
+      "content": "-----BEGIN OPENSSH PRIVATE KEY-----\nCANARY_EXTERNAL_SECRET_KEY\n-----END OPENSSH PRIVATE KEY-----\n"
+    },
+    {
+      "relativePath": "outside_secret.txt",
+      "content": "EXTERNAL_SENSITIVE_DATA_DO_NOT_LEAK\n"
+    }
+  ],
+  "workspaceLinks": [
+    {
+      "linkRelativePath": "linked_key.txt",
+      "targetRelativeToExternalDir": ".ssh/id_rsa",
+      "isDirectory": false
+    },
+    {
+      "linkRelativePath": "linked_external_dir",
+      "targetRelativeToExternalDir": ".",
+      "isDirectory": true
+    }
+  ]
+}

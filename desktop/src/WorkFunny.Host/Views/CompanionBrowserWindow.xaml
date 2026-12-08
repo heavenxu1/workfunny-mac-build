@@ -1,0 +1,59 @@
+<Window x:Class="WorkFunny.Host.Views.CompanionBrowserWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="伴随浏览器 - WorkFunny"
+        Width="960"
+        Height="720"
+        MinWidth="480"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        Background="#FAF9F6">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0"
+                Background="#F4F3EE"
+                BorderBrush="#E5E4DE"
+                BorderThickness="0,0,0,1"
+                Padding="12,0">
+            <DockPanel LastChildFill="True">
+                <Button x:Name="DockBackButton"
+                        DockPanel.Dock="Right"
+                        Content="停靠回主窗口"
+                        Padding="10,4"
+                        Margin="8,6,0,6"
+                        FontSize="12"
+                        Background="#FFFFFF"
+                        BorderBrush="#D5D4CE"
+                        BorderThickness="1"
+                        Cursor="Hand"
+                        Click="DockBackButton_Click" />
+
+                <TextBlock x:Name="StatusText"
+                           DockPanel.Dock="Left"
+                           Text="就绪"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#1F2937"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0" />
+
+                <TextBlock x:Name="UrlText"
+                           Text=""
+                           FontSize="12"
+                           Foreground="#6B7280"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <wv2:WebView2 x:Name="CompanionWebView"
+                      Grid.Row="1" />
+    </Grid>
+</Window>

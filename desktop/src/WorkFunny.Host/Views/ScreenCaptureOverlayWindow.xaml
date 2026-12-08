@@ -1,0 +1,60 @@
+<Window x:Class="WorkFunny.Host.Views.ScreenCaptureOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Screen Capture Overlay"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Cursor="Cross"
+        KeyDown="OnWindowKeyDown">
+
+    <Grid x:Name="RootGrid">
+        <!-- Translucent dark scrim with cutout for the active selection -->
+        <Path x:Name="ScrimPath"
+              Fill="#66000000"
+              IsHitTestVisible="True"
+              MouseLeftButtonDown="OnCanvasMouseLeftButtonDown"
+              MouseMove="OnCanvasMouseMove"
+              MouseLeftButtonUp="OnCanvasMouseLeftButtonUp"
+              MouseRightButtonDown="OnCanvasMouseRightButtonDown" />
+
+        <Canvas x:Name="OverlayCanvas"
+                Background="Transparent"
+                IsHitTestVisible="False">
+            <Border x:Name="SelectionBorder"
+                    Visibility="Collapsed"
+                    BorderBrush="#38BDF8"
+                    BorderThickness="2"
+                    Background="Transparent" />
+
+            <Border x:Name="InfoBadge"
+                    Visibility="Collapsed"
+                    Background="#CC0F172A"
+                    BorderBrush="#38BDF8"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="8,4">
+                <TextBlock x:Name="InfoBadgeText"
+                           Foreground="#F8FAFC"
+                           FontSize="12"
+                           FontFamily="Consolas" />
+            </Border>
+
+            <Border x:Name="HintBanner"
+                    Canvas.Left="20"
+                    Canvas.Top="20"
+                    Background="#CC0F172A"
+                    BorderBrush="#475569"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="12,6">
+                <TextBlock Text="拖动鼠标框选截图区域 · 右键或 Esc 取消"
+                           Foreground="#F8FAFC"
+                           FontSize="12" />
+            </Border>
+        </Canvas>
+    </Grid>
+</Window>

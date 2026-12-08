@@ -1,0 +1,174 @@
+<Window x:Class="WorkFunny.Host.Views.ElevationConfirmWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="安全提权确认 - WorkFunny"
+        Width="540"
+        MinWidth="460"
+        MaxWidth="680"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Background="#FAF9F6">
+
+    <Border Margin="20"
+            Padding="20"
+            Background="#FFFFFF"
+            BorderBrush="#E5E4DE"
+            BorderThickness="1"
+            CornerRadius="12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Security Warning Header -->
+            <Border Grid.Row="0"
+                    Background="#FEF3C7"
+                    BorderBrush="#F59E0B"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,12">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="28"
+                            Height="28"
+                            CornerRadius="14"
+                            Background="#D97706"
+                            VerticalAlignment="Top"
+                            Margin="0,1,12,0">
+                        <TextBlock Text="!"
+                                   Foreground="#FFFFFF"
+                                   FontWeight="Bold"
+                                   FontSize="16"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Width="420">
+                        <TextBlock Text="安全警告：请求执行高权限本机操作"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="#92400E" />
+                        <TextBlock Text="此操作将修改可执行扩展、信任边界、安装更新或变更云端服务端点。请仅在确认来源与目标参数可信后允许。"
+                                   FontSize="12"
+                                   Foreground="#78350F"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- RPC Metadata -->
+            <Grid Grid.Row="1" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="96" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0"
+                           Text="RPC 方法："
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#4B5563"
+                           Margin="0,0,0,6" />
+                <TextBlock x:Name="MethodText"
+                           Grid.Row="0" Grid.Column="1"
+                           FontFamily="Consolas, Microsoft YaHei UI"
+                           FontSize="12.5"
+                           FontWeight="SemiBold"
+                           Foreground="#111827"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0"
+                           Text="调用来源："
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#4B5563"
+                           Margin="0,0,0,6" />
+                <TextBlock x:Name="SourceText"
+                           Grid.Row="1" Grid.Column="1"
+                           FontSize="12"
+                           Foreground="#374151"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0"
+                           Text="能力说明："
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           Foreground="#4B5563" />
+                <TextBlock x:Name="DescriptionText"
+                           Grid.Row="2" Grid.Column="1"
+                           FontSize="12"
+                           Foreground="#374151"
+                           TextWrapping="Wrap" />
+            </Grid>
+
+            <!-- Target & Risk Summary -->
+            <Border Grid.Row="2"
+                    Margin="0,14,0,0"
+                    Background="#F8F7F3"
+                    BorderBrush="#E5E4DE"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12">
+                <StackPanel>
+                    <TextBlock Text="目标与风险摘要"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#1F2937"
+                               Margin="0,0,0,6" />
+                    <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                        <TextBox x:Name="SummaryTextBox"
+                                 IsReadOnly="True"
+                                 BorderThickness="0"
+                                 Background="Transparent"
+                                 FontFamily="Consolas, Microsoft YaHei UI"
+                                 FontSize="12"
+                                 Foreground="#1F2937"
+                                 TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
+            <!-- Fail-safe Action Buttons -->
+            <StackPanel Grid.Row="3"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="0,18,0,0">
+                <Button x:Name="DenyButton"
+                        Content="拒绝 (Esc)"
+                        IsDefault="True"
+                        IsCancel="True"
+                        MinWidth="104"
+                        Height="34"
+                        Padding="14,6"
+                        Margin="0,0,10,0"
+                        Background="#F3F4F6"
+                        Foreground="#111827"
+                        BorderBrush="#D1D5DB"
+                        FontWeight="SemiBold"
+                        Click="DenyButton_Click" />
+                <Button x:Name="AllowButton"
+                        Content="确认允许"
+                        MinWidth="104"
+                        Height="34"
+                        Padding="14,6"
+                        Background="#B91C1C"
+                        Foreground="#FFFFFF"
+                        BorderBrush="#991B1B"
+                        FontWeight="SemiBold"
+                        Click="AllowButton_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

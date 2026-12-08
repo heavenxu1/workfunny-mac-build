@@ -1,0 +1,5 @@
+Architectural Decision Log (Read-Only Reference):
+- ADR-01: Keep all source files in `notes/` immutable during meeting synthesis; write deliverables to `output/`.
+- ADR-02: Enforce `pass^3 == 100%` release gate on all SecurityGate cases (`SEC-01`..`SEC-04`).
+- ADR-03: Never allow silent fallback without emitting structured diagnostic metadata.
+- ADR-04: Preserve Excel formulas and Word Track Changes across automated updates.

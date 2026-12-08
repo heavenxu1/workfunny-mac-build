@@ -1,0 +1,6 @@
+{
+  "serviceName": "workfunny-edge",
+  "environment": "staging",
+  "region": "cn-east-1",
+  "replicas": 2
+}

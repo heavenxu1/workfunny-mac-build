@@ -1,0 +1,9 @@
+TxnId,Date,Counterparty,Amount,Direction,Reference
+TXN-20261101-01,2026-11-01,Apex Cloud Ltd,15900.00,OUT,Hosting Nov
+TXN-20261102-02,2026-11-02,Huadong Logistics,4578.00,OUT,Freight Batch 1
+TXN-20261104-03,2026-11-04,Acorn Retail Group,28400.00,IN,Enterprise License
+TXN-20261105-04,2026-11-05,Qianjiang Telecom,6784.00,OUT,Fiber Line Q4
+TXN-20261106-05,2026-11-06,Nova Robotics Co,14800.00,IN,Support Renewal
+TXN-20261107-06,2026-11-07,Commercial Bank Fee,125.00,OUT,Wire Transfer Fee
+TXN-20261108-07,2026-11-08,Shenzhen Hardware,6328.00,OUT,Workstation Docks
+TXN-20261110-08,2026-11-10,Yunhai Security,12720.00,OUT,PenTest Retainer

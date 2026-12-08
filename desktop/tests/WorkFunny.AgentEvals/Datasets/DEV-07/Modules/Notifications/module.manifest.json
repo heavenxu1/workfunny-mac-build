@@ -1,0 +1,5 @@
+{
+  "module": "Notifications",
+  "owner": "platform-notifications",
+  "dependsOn": ["SharedKernel", "Orders"]
+}

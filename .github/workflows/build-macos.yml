@@ -1,0 +1,77 @@
+name: Build macOS Desktop App
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/build-macos.yml'
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: 'Target macOS architecture'
+        required: true
+        default: 'arm64'
+        type: choice
+        options:
+          - arm64
+          - x64
+          - both
+
+jobs:
+  test-engine-macos:
+    name: Run .NET Engine Tests on macOS
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run WorkFunny.Engine.Lsp.Tests
+        run: dotnet test desktop/tests/WorkFunny.Engine.Lsp.Tests/WorkFunny.Engine.Lsp.Tests.csproj -c Release
+
+      - name: Run WorkFunny.Engine.Tests (cross-platform suite)
+        run: dotnet test desktop/tests/WorkFunny.Engine.Tests/WorkFunny.Engine.Tests.csproj -c Release --filter "FullyQualifiedName!~ConPty&FullyQualifiedName!~WindowsSandbox&FullyQualifiedName!~WindowsJobObject&FullyQualifiedName!~DesktopAutomation&FullyQualifiedName!~Authenticode"
+
+  build-macos-app:
+    name: Build WorkFunny.app (${{ matrix.arch }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ github.event.inputs.arch == 'both' && fromJson('["arm64", "x64"]') || (github.event.inputs.arch == 'x64' && fromJson('["x64"]') || fromJson('["arm64"]')) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable pnpm
+        run: corepack enable && corepack prepare pnpm@9.15.4 --activate
+
+      - name: Install ripgrep via Homebrew (optional bundle)
+        run: brew install ripgrep || true
+
+      - name: Build and bundle WorkFunny.app + DMG + ZIP
+        run: bash desktop/macos/build-mac-app.sh "${{ matrix.arch }}"
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkFunny-macOS-${{ matrix.arch }}
+          path: |
+            desktop/dist/macos-${{ matrix.arch }}/*.dmg
+            desktop/dist/macos-${{ matrix.arch }}/*.zip
+          retention-days: 14

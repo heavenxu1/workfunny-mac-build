@@ -1,0 +1,5 @@
+{
+  "module": "Gateway",
+  "owner": "platform-gateway",
+  "dependsOn": ["SharedKernel", "Auth", "Orders", "Catalog"]
+}

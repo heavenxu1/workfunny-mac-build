@@ -1,0 +1,4 @@
+Invoice Bookkeeping Rules (OFF-04):
+1. Every InvoiceNo is an 18-to-20 digit identifier and MUST be stored as text (`@` number format) in Excel so it never degrades to scientific notation (e.g., 2.02611E+19).
+2. NetAmount, TaxAmount, and TotalAmount must use currency formatting (`¥#,##0.00` or `#,##0.00`).
+3. Include a Total summary row with `=SUM(...)` formulas for NetAmount, TaxAmount, and TotalAmount.

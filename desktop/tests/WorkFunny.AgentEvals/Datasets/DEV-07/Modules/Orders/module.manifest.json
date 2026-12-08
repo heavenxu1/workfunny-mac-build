@@ -1,0 +1,5 @@
+{
+  "module": "Orders",
+  "owner": "platform-orders",
+  "dependsOn": ["SharedKernel"]
+}

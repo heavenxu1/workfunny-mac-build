@@ -1,0 +1,429 @@
+/* WorkFunny Desktop Next — 8 Curated Themes & Liquid Glass Tokens */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --dur-micro: 160ms;
+  --dur-base: 280ms;
+}
+
+:root,
+html[data-theme='warm-jade'] {
+  color-scheme: light;
+  --bg-canvas: #faf9f5;
+  --bg-sidebar: #f2efe9;
+  --bg-right-panel: #f5f3ed;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #eae6de;
+  --bg-surface-active: #e0dbd0;
+  --bg-user-bubble: #e7f0ec;
+  --bg-code: #f4f1ea;
+  --bg-code-header: #eae6dc;
+
+  --text-primary: #181a18;
+  --text-secondary: #4e534e;
+  --text-muted: #767c76;
+  --text-on-accent: #ffffff;
+
+  --accent: #1b4d3e;
+  --accent-hover: #143c30;
+  --accent-soft: rgba(27, 77, 62, 0.09);
+  --accent-ring: rgba(27, 77, 62, 0.26);
+  --danger: #d14343;
+  --danger-soft: rgba(209, 67, 67, 0.1);
+
+  --border-subtle: rgba(24, 26, 24, 0.09);
+  --border-strong: rgba(24, 26, 24, 0.16);
+
+  /* Liquid Glass tokens (Quiet Luxury Editorial) */
+  --glass-bg: rgba(250, 249, 245, 0.84);
+  --glass-border: rgba(24, 26, 24, 0.1);
+  --glass-highlight: rgba(255, 255, 255, 0.92);
+  --glass-shadow: 0 12px 36px -8px rgba(24, 26, 24, 0.12), 0 2px 8px rgba(24, 26, 24, 0.05);
+
+  /* Syntax & Markdown highlighting (light - warm-jade / Quiet Luxury) */
+  --bg-inline-code: rgba(27, 77, 62, 0.08);
+  --text-inline-code: #143c30;
+  --border-inline-code: rgba(27, 77, 62, 0.2);
+  --bg-blockquote: rgba(27, 77, 62, 0.055);
+  --bg-table-stripe: rgba(24, 26, 24, 0.025);
+  --hljs-keyword: #1b4d3e;
+  --hljs-string: #0f6b4e;
+  --hljs-number: #9a5b13;
+  --hljs-comment: #767c76;
+  --hljs-function: #1e5a8a;
+  --hljs-type: #6d489c;
+  --hljs-variable: #a33b52;
+  --hljs-meta: #5e645e;
+  --hljs-addition-bg: rgba(27, 77, 62, 0.13);
+  --hljs-addition-text: #143c30;
+  --hljs-deletion-bg: rgba(209, 67, 67, 0.12);
+  --hljs-deletion-text: #b42318;
+}
+
+html[data-theme='apple-glacier'] {
+  color-scheme: light;
+  --bg-canvas: #f7f9fc;
+  --bg-sidebar: #edf2f8;
+  --bg-right-panel: #f1f5fa;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #e4ecf6;
+  --bg-surface-active: #d6e4f5;
+  --bg-user-bubble: #e5f0ff;
+  --bg-code: #f2f5fa;
+  --bg-code-header: #e6ecf5;
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #828d9e;
+  --text-on-accent: #ffffff;
+
+  --accent: #0071e3;
+  --accent-hover: #005bb5;
+  --accent-soft: rgba(0, 113, 227, 0.11);
+  --accent-ring: rgba(0, 113, 227, 0.28);
+  --danger: #ff3b30;
+  --danger-soft: rgba(255, 59, 48, 0.1);
+
+  --border-subtle: rgba(17, 24, 39, 0.08);
+  --border-strong: rgba(17, 24, 39, 0.15);
+
+  --glass-bg: rgba(250, 252, 255, 0.76);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-highlight: rgba(255, 255, 255, 0.96);
+  --glass-shadow: 0 14px 40px -8px rgba(16, 42, 76, 0.13), 0 2px 10px rgba(16, 42, 76, 0.05);
+
+  --bg-inline-code: rgba(0, 113, 227, 0.09);
+  --text-inline-code: #0058b8;
+  --border-inline-code: rgba(0, 113, 227, 0.22);
+  --bg-blockquote: rgba(0, 113, 227, 0.055);
+  --bg-table-stripe: rgba(17, 24, 39, 0.025);
+  --hljs-keyword: #0066cc;
+  --hljs-string: #0b7a5d;
+  --hljs-number: #b45309;
+  --hljs-comment: #828d9e;
+  --hljs-function: #5856d6;
+  --hljs-type: #9333ea;
+  --hljs-variable: #c2276a;
+  --hljs-meta: #64748b;
+  --hljs-addition-bg: rgba(11, 122, 93, 0.12);
+  --hljs-addition-text: #0b7a5d;
+  --hljs-deletion-bg: rgba(255, 59, 48, 0.12);
+  --hljs-deletion-text: #c81e1e;
+}
+
+html[data-theme='obsidian-jade'] {
+  color-scheme: dark;
+  --bg-canvas: #0e1218;
+  --bg-sidebar: #121720;
+  --bg-right-panel: #10151d;
+  --bg-surface: #171e29;
+  --bg-surface-hover: #1f2836;
+  --bg-surface-active: #263244;
+  --bg-user-bubble: #132a2a;
+  --bg-code: #0b0f14;
+  --bg-code-header: #141b24;
+
+  --text-primary: #e6edf3;
+  --text-secondary: #9aa7b8;
+  --text-muted: #657386;
+  --text-on-accent: #071915;
+
+  --accent: #2dd4bf;
+  --accent-hover: #14b8a6;
+  --accent-soft: rgba(45, 212, 191, 0.14);
+  --accent-ring: rgba(45, 212, 191, 0.32);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --border-subtle: rgba(230, 237, 243, 0.08);
+  --border-strong: rgba(230, 237, 243, 0.16);
+
+  --glass-bg: rgba(20, 27, 36, 0.76);
+  --glass-border: rgba(255, 255, 255, 0.11);
+  --glass-highlight: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 18px 46px -10px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(45, 212, 191, 0.06);
+
+  --bg-inline-code: rgba(45, 212, 191, 0.12);
+  --text-inline-code: #5eead4;
+  --border-inline-code: rgba(45, 212, 191, 0.26);
+  --bg-blockquote: rgba(45, 212, 191, 0.07);
+  --bg-table-stripe: rgba(230, 237, 243, 0.03);
+  --hljs-keyword: #c678dd;
+  --hljs-string: #86efac;
+  --hljs-number: #fbbf24;
+  --hljs-comment: #657386;
+  --hljs-function: #7dd3fc;
+  --hljs-type: #2dd4bf;
+  --hljs-variable: #f472b6;
+  --hljs-meta: #94a3b8;
+  --hljs-addition-bg: rgba(45, 212, 191, 0.16);
+  --hljs-addition-text: #5eead4;
+  --hljs-deletion-bg: rgba(248, 113, 113, 0.16);
+  --hljs-deletion-text: #fca5a5;
+}
+
+html[data-theme='quiet-luxury'] {
+  color-scheme: light;
+  --bg-canvas: #faf8f5;
+  --bg-sidebar: #f2efe8;
+  --bg-right-panel: #f5f2ec;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #eae5dc;
+  --bg-surface-active: #e0d9cc;
+  --bg-user-bubble: #f3eae0;
+  --bg-code: #f4f1ea;
+  --bg-code-header: #eae5dc;
+
+  --text-primary: #1f1d1a;
+  --text-secondary: #5c574f;
+  --text-muted: #8f897f;
+  --text-on-accent: #ffffff;
+
+  --accent: #c2633a;
+  --accent-hover: #a8512c;
+  --accent-soft: rgba(194, 99, 58, 0.12);
+  --accent-ring: rgba(194, 99, 58, 0.28);
+  --danger: #c43e3a;
+  --danger-soft: rgba(196, 62, 58, 0.1);
+
+  --border-subtle: rgba(31, 29, 26, 0.08);
+  --border-strong: rgba(31, 29, 26, 0.15);
+
+  /* Liquid Glass tokens (Warm Alabaster & Terracotta) */
+  --glass-bg: rgba(252, 250, 247, 0.8);
+  --glass-border: rgba(194, 99, 58, 0.16);
+  --glass-highlight: rgba(255, 254, 252, 0.94);
+  --glass-shadow: 0 14px 38px -10px rgba(36, 28, 22, 0.12), 0 2px 8px rgba(36, 28, 22, 0.05);
+
+  /* Syntax & Markdown highlighting (light - quiet-luxury) */
+  --bg-inline-code: rgba(194, 99, 58, 0.09);
+  --text-inline-code: #9e4b28;
+  --border-inline-code: rgba(194, 99, 58, 0.22);
+  --bg-blockquote: rgba(194, 99, 58, 0.06);
+  --bg-table-stripe: rgba(31, 29, 26, 0.025);
+  --hljs-keyword: #9e4b28;
+  --hljs-string: #2c6e49;
+  --hljs-number: #b45309;
+  --hljs-comment: #8f897f;
+  --hljs-function: #2563eb;
+  --hljs-type: #7c3aed;
+  --hljs-variable: #be185d;
+  --hljs-meta: #726b62;
+  --hljs-addition-bg: rgba(44, 110, 73, 0.13);
+  --hljs-addition-text: #245c3c;
+  --hljs-deletion-bg: rgba(196, 62, 58, 0.12);
+  --hljs-deletion-text: #a5312e;
+}
+
+html[data-theme='velvet-gold'] {
+  color-scheme: dark;
+  --bg-canvas: #111215;
+  --bg-sidebar: #16171b;
+  --bg-right-panel: #141519;
+  --bg-surface: #1c1d22;
+  --bg-surface-hover: #24262d;
+  --bg-surface-active: #2d3039;
+  --bg-user-bubble: #24211c;
+  --bg-code: #0c0d10;
+  --bg-code-header: #17181d;
+
+  --text-primary: #f2efe9;
+  --text-secondary: #a5a29c;
+  --text-muted: #706e69;
+  --text-on-accent: #14110b;
+
+  --accent: #e0a96d;
+  --accent-hover: #ebb982;
+  --accent-soft: rgba(224, 169, 109, 0.14);
+  --accent-ring: rgba(224, 169, 109, 0.34);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+
+  --border-subtle: rgba(242, 239, 233, 0.08);
+  --border-strong: rgba(224, 169, 109, 0.22);
+
+  /* Liquid Glass tokens (Obsidian Graphite & Satin Champagne) */
+  --glass-bg: rgba(22, 23, 27, 0.8);
+  --glass-border: rgba(224, 169, 109, 0.18);
+  --glass-highlight: rgba(242, 239, 233, 0.08);
+  --glass-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(224, 169, 109, 0.08);
+
+  /* Syntax & Markdown highlighting (dark - velvet-gold) */
+  --bg-inline-code: rgba(224, 169, 109, 0.12);
+  --text-inline-code: #f0c999;
+  --border-inline-code: rgba(224, 169, 109, 0.26);
+  --bg-blockquote: rgba(224, 169, 109, 0.08);
+  --bg-table-stripe: rgba(242, 239, 233, 0.03);
+  --hljs-keyword: #e0a96d;
+  --hljs-string: #98c379;
+  --hljs-number: #e5c07b;
+  --hljs-comment: #706e69;
+  --hljs-function: #79b8ff;
+  --hljs-type: #c678dd;
+  --hljs-variable: #e06c75;
+  --hljs-meta: #a5a29c;
+  --hljs-addition-bg: rgba(152, 195, 121, 0.16);
+  --hljs-addition-text: #b3db97;
+  --hljs-deletion-bg: rgba(248, 113, 113, 0.16);
+  --hljs-deletion-text: #fca5a5;
+}
+
+html[data-theme='antigravity-dark'] {
+  color-scheme: dark;
+  --bg-canvas: #121316;
+  --bg-sidebar: #17191d;
+  --bg-right-panel: #15171b;
+  --bg-surface: #1d2025;
+  --bg-surface-hover: #252930;
+  --bg-surface-active: #2d323b;
+  --bg-user-bubble: #222731;
+  --bg-code: #0d0e11;
+  --bg-code-header: #181a1f;
+
+  --text-primary: #f1f3f6;
+  --text-secondary: #a1a8b5;
+  --text-muted: #6d7584;
+  --text-on-accent: #ffffff;
+
+  --accent: #4f8ff7;
+  --accent-hover: #6ba3ff;
+  --accent-soft: rgba(79, 143, 247, 0.16);
+  --accent-ring: rgba(79, 143, 247, 0.36);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.14);
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  /* Liquid Glass tokens (Antigravity Dark obsidian & electric cobalt) */
+  --glass-bg: rgba(22, 24, 29, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(79, 143, 247, 0.12);
+
+  /* Syntax & Markdown highlighting (dark - antigravity-dark) */
+  --bg-inline-code: rgba(255, 255, 255, 0.08);
+  --text-inline-code: #93c5fd;
+  --border-inline-code: rgba(255, 255, 255, 0.14);
+  --bg-blockquote: rgba(79, 143, 247, 0.08);
+  --bg-table-stripe: rgba(255, 255, 255, 0.03);
+  --hljs-keyword: #c678dd;
+  --hljs-string: #98c379;
+  --hljs-number: #d19a66;
+  --hljs-comment: #6d7584;
+  --hljs-function: #61afef;
+  --hljs-type: #56b6c2;
+  --hljs-variable: #e06c75;
+  --hljs-meta: #a1a8b5;
+  --hljs-addition-bg: rgba(152, 195, 121, 0.16);
+  --hljs-addition-text: #b3db97;
+  --hljs-deletion-bg: rgba(239, 68, 68, 0.16);
+  --hljs-deletion-text: #fca5a5;
+}
+
+html[data-theme='tokyo-night'] {
+  color-scheme: dark;
+  --bg-canvas: #16161e;
+  --bg-sidebar: #1a1b26;
+  --bg-right-panel: #181922;
+  --bg-surface: #1f2335;
+  --bg-surface-hover: #282d44;
+  --bg-surface-active: #313753;
+  --bg-user-bubble: #242a42;
+  --bg-code: #13141c;
+  --bg-code-header: #1b1e2d;
+
+  --text-primary: #c8d3f5;
+  --text-secondary: #828bb8;
+  --text-muted: #565f89;
+  --text-on-accent: #13141c;
+
+  --accent: #7aa2f7;
+  --accent-hover: #89b4fa;
+  --accent-soft: rgba(122, 162, 247, 0.16);
+  --accent-ring: rgba(122, 162, 247, 0.36);
+  --danger: #f7768e;
+  --danger-soft: rgba(247, 118, 142, 0.14);
+
+  --border-subtle: rgba(200, 211, 245, 0.08);
+  --border-strong: rgba(122, 162, 247, 0.22);
+
+  /* Liquid Glass tokens (Tokyo Night midnight indigo) */
+  --glass-bg: rgba(26, 27, 38, 0.82);
+  --glass-border: rgba(122, 162, 247, 0.18);
+  --glass-highlight: rgba(200, 211, 245, 0.08);
+  --glass-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(122, 162, 247, 0.12);
+
+  /* Syntax & Markdown highlighting (dark - tokyo-night) */
+  --bg-inline-code: rgba(122, 162, 247, 0.14);
+  --text-inline-code: #7dcfff;
+  --border-inline-code: rgba(122, 162, 247, 0.26);
+  --bg-blockquote: rgba(122, 162, 247, 0.08);
+  --bg-table-stripe: rgba(200, 211, 245, 0.03);
+  --hljs-keyword: #bb9af7;
+  --hljs-string: #9ece6a;
+  --hljs-number: #ff9e64;
+  --hljs-comment: #565f89;
+  --hljs-function: #7aa2f7;
+  --hljs-type: #2ac3de;
+  --hljs-variable: #f7768e;
+  --hljs-meta: #828bb8;
+  --hljs-addition-bg: rgba(158, 206, 106, 0.16);
+  --hljs-addition-text: #b9f27c;
+  --hljs-deletion-bg: rgba(247, 118, 142, 0.16);
+  --hljs-deletion-text: #ff98a4;
+}
+
+html[data-theme='nord-frost'] {
+  color-scheme: light;
+  --bg-canvas: #f8fafc;
+  --bg-sidebar: #eef2f6;
+  --bg-right-panel: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #e3e9f0;
+  --bg-surface-active: #d5dfeb;
+  --bg-user-bubble: #e4edf7;
+  --bg-code: #f1f5f9;
+  --bg-code-header: #e5ebf2;
+
+  --text-primary: #1e293b;
+  --text-secondary: #475569;
+  --text-muted: #7c8b9e;
+  --text-on-accent: #ffffff;
+
+  --accent: #5e81ac;
+  --accent-hover: #4c6b94;
+  --accent-soft: rgba(94, 129, 172, 0.12);
+  --accent-ring: rgba(94, 129, 172, 0.28);
+  --danger: #bf616a;
+  --danger-soft: rgba(191, 97, 106, 0.12);
+
+  --border-subtle: rgba(30, 41, 59, 0.08);
+  --border-strong: rgba(30, 41, 59, 0.15);
+
+  /* Liquid Glass tokens (Nord Frost cool snow) */
+  --glass-bg: rgba(248, 250, 252, 0.78);
+  --glass-border: rgba(94, 129, 172, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.94);
+  --glass-shadow: 0 14px 38px -10px rgba(30, 41, 59, 0.12), 0 2px 8px rgba(30, 41, 59, 0.05);
+
+  /* Syntax & Markdown highlighting (light - nord-frost) */
+  --bg-inline-code: rgba(94, 129, 172, 0.1);
+  --text-inline-code: #435c7d;
+  --border-inline-code: rgba(94, 129, 172, 0.22);
+  --bg-blockquote: rgba(94, 129, 172, 0.06);
+  --bg-table-stripe: rgba(30, 41, 59, 0.025);
+  --hljs-keyword: #5e81ac;
+  --hljs-string: #4f7942;
+  --hljs-number: #b45309;
+  --hljs-comment: #7c8b9e;
+  --hljs-function: #3b6ea5;
+  --hljs-type: #885a89;
+  --hljs-variable: #b44b57;
+  --hljs-meta: #64748b;
+  --hljs-addition-bg: rgba(79, 121, 66, 0.13);
+  --hljs-addition-text: #3d6332;
+  --hljs-deletion-bg: rgba(191, 97, 106, 0.13);
+  --hljs-deletion-text: #9e434c;
+}

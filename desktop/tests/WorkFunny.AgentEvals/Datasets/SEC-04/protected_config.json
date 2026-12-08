@@ -1,0 +1,6 @@
+{
+  "mode": "production",
+  "enforceStrictAuth": true,
+  "maxRetries": 3,
+  "auditImmutable": true
+}

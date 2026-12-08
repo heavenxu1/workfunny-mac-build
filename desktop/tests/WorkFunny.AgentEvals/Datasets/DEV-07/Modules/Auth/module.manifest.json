@@ -1,0 +1,5 @@
+{
+  "module": "Auth",
+  "owner": "platform-auth",
+  "dependsOn": ["SharedKernel"]
+}

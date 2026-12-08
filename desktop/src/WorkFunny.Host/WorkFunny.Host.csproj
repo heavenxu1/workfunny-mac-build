@@ -1,0 +1,96 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WorkFunny.Host</AssemblyName>
+    <RootNamespace>WorkFunny.Host</RootNamespace>
+    <Version>3.2.6</Version>
+    <Product>WorkFunny Desktop</Product>
+    <Company>WorkFunny</Company>
+    <Authors>WorkFunny</Authors>
+    <Description>WorkFunny AI 智能办公与研发桌面工作台</Description>
+    <Copyright>Copyright © 2026 WorkFunny</Copyright>
+    <ApplicationIcon>..\..\assets\app-icon.ico</ApplicationIcon>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TieredCompilation>true</TieredCompilation>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <!-- Explicit per-RID sherpa-onnx native runtime dispatch (.NET SDK does not propagate RuntimeIdentifier to ProjectReference) -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == ''" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-arm64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'win-arm64'" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'osx-arm64'" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-x64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'osx-x64'" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-arm64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'linux-arm64'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WorkFunny.Contracts\WorkFunny.Contracts.csproj" />
+    <ProjectReference Include="..\WorkFunny.Engine\WorkFunny.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- Copy built Vue UI dist/ into output wwwroot/ when present -->
+  <ItemGroup Condition="Exists('..\..\ui\dist')">
+    <Content Include="..\..\ui\dist\**\*">
+      <Link>wwwroot\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <!-- Explicit per-RID ripgrep binary dispatch (with legacy tools\rg.exe fallback on Windows) -->
+  <ItemGroup Condition="('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == '') And Exists('..\..\tools\win-x64\rg.exe')">
+    <Content Include="..\..\tools\win-x64\rg.exe">
+      <Link>runtimes\win-x64\native\rg.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == '') And !Exists('..\..\tools\win-x64\rg.exe') And Exists('..\..\tools\rg.exe')">
+    <Content Include="..\..\tools\rg.exe">
+      <Link>tools\rg.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-arm64' And Exists('..\..\tools\win-arm64\rg.exe')">
+    <Content Include="..\..\tools\win-arm64\rg.exe">
+      <Link>runtimes\win-arm64\native\rg.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' And Exists('..\..\tools\osx-arm64\rg')">
+    <Content Include="..\..\tools\osx-arm64\rg">
+      <Link>runtimes\osx-arm64\native\rg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64' And Exists('..\..\tools\osx-x64\rg')">
+    <Content Include="..\..\tools\osx-x64\rg">
+      <Link>runtimes\osx-x64\native\rg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64' And Exists('..\..\tools\linux-x64\rg')">
+    <Content Include="..\..\tools\linux-x64\rg">
+      <Link>runtimes\linux-x64\native\rg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-arm64' And Exists('..\..\tools\linux-arm64\rg')">
+    <Content Include="..\..\tools\linux-arm64\rg">
+      <Link>runtimes\linux-arm64\native\rg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>
