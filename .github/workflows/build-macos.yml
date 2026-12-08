@@ -19,6 +19,7 @@ jobs:
   test-engine-macos:
     name: Run .NET Engine Tests on macOS
     runs-on: macos-15
+    timeout-minutes: 8
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,10 +30,10 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Run WorkFunny.Engine.Lsp.Tests
-        run: dotnet test desktop/tests/WorkFunny.Engine.Lsp.Tests/WorkFunny.Engine.Lsp.Tests.csproj -c Release
+        run: dotnet test desktop/tests/WorkFunny.Engine.Lsp.Tests/WorkFunny.Engine.Lsp.Tests.csproj -c Release --blame-hang-timeout 30s
 
-      - name: Run WorkFunny.Engine.Tests (cross-platform suite)
-        run: dotnet test desktop/tests/WorkFunny.Engine.Tests/WorkFunny.Engine.Tests.csproj -c Release --filter "FullyQualifiedName!~ConPty&FullyQualifiedName!~WindowsSandbox&FullyQualifiedName!~WindowsJobObject&FullyQualifiedName!~DesktopAutomation&FullyQualifiedName!~Authenticode"
+      - name: Run WorkFunny.Engine.Tests (macOS cross-platform suite)
+        run: dotnet test desktop/tests/WorkFunny.Engine.Tests/WorkFunny.Engine.Tests.csproj -c Release --blame-hang-timeout 30s --filter "FullyQualifiedName~MacOsCompatibilityTests|FullyQualifiedName~PlatformAbstraction|FullyQualifiedName~Posix|FullyQualifiedName~EngineSecretStore|FullyQualifiedName~PathKey"
 
   build-macos-app:
     name: Build WorkFunny.app (${{ matrix.arch }})

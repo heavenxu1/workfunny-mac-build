@@ -27,7 +27,7 @@ VERSION="${WORKFUNNY_VERSION:-3.2.6}"
 echo "==> [1/6] Building Vue 3 UI (desktop/ui)..."
 pushd "$DESKTOP_DIR/ui" >/dev/null
 pnpm install --frozen-lockfile
-pnpm run build
+NODE_OPTIONS="--max-old-space-size=6144" pnpm run build
 popd >/dev/null
 
 echo "==> [2/6] Publishing .NET 10 Engine Daemon ($DOTNET_RID)..."
