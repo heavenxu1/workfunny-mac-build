@@ -289,11 +289,6 @@ public sealed partial class ContractAlignmentTests
     [InlineData("ext.togglePlugin", """{"id":"contract-review"}""")]
     [InlineData("hooks.trustWorkspace", """{"workspacePath":"D:\\repo"}""")]
     [InlineData("ext.trustPluginHooks", """{"id":"contract-review"}""")]
-    [InlineData("app.downloadUpdate", """{"autoInstall":true}""")]
-    [InlineData("app.downloadUpdate", """{"autoInstall":false,"AutoInstall":true}""")]
-    [InlineData("app.downloadUpdate", """{"autoInstall":"true"}""")]
-    [InlineData("app.downloadUpdate", """[1]""")]
-    [InlineData("app.installUpdate", """{}""")]
     [InlineData("host.setContextMenu", """{"enabled":true}""")]
     public void EvaluateAccess_PrivilegedMethods_RequireNativeConfirmation(string method, string paramsJson)
     {
@@ -306,15 +301,17 @@ public sealed partial class ContractAlignmentTests
     }
 
     [Theory]
-    [InlineData("""{"autoInstall":false}""")]
-    [InlineData("""{}""")]
-    [InlineData(null)]
-    public void EvaluateAccess_DownloadUpdateWithoutAutoInstall_DoesNotRequireNativeConfirmation(string? paramsJson)
+    [InlineData("app.downloadUpdate", """{"autoInstall":true}""")]
+    [InlineData("app.downloadUpdate", """{"autoInstall":false}""")]
+    [InlineData("app.downloadUpdate", """{}""")]
+    [InlineData("app.downloadUpdate", null)]
+    [InlineData("app.installUpdate", """{}""")]
+    public void EvaluateAccess_AppUpdateMethods_DoNotRequireNativeConfirmationForMainWebView(string method, string? paramsJson)
     {
         JsonDocument? doc = paramsJson is null ? null : JsonDocument.Parse(paramsJson);
         using var _ = doc;
         var eval = RpcCapabilityRegistry.EvaluateAccess(
-            "app.downloadUpdate",
+            method,
             RpcTrustLevel.MainWebView,
             doc?.RootElement);
 
@@ -324,7 +321,7 @@ public sealed partial class ContractAlignmentTests
     }
 
     [Fact]
-    public async Task HostRpcRouter_DownloadUpdate_RequiresNativeConfirmationForAutoInstall_AndAllowsWhenConfirmed()
+    public async Task HostRpcRouter_DownloadUpdate_SkipsNativeConfirmationForMain_AndStillValidatesParamsAndTrust()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"wf_host_router_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
@@ -353,68 +350,53 @@ public sealed partial class ContractAlignmentTests
             using var voiceCapture = (IDisposable)Activator.CreateInstance(voiceCaptureType, [voiceEngine, modelDownloader])!;
 
             var deniedConfirm = new RecordingElevationConfirmService(approved: false);
-            var deniedRouter = Activator.CreateInstance(
+            var router = Activator.CreateInstance(
                 routerType,
                 [store, chat, dispatcher, uiUpdate, appUpdate, voiceCapture, deniedConfirm, null, null, null, null, logger, null, null])!;
 
             var routeMethod = routerType.GetMethod("RouteAsync", [typeof(RpcRequest), typeof(RpcExecutionContext), typeof(CancellationToken)])!;
 
-            Task<RpcResponse> InvokeRouteAsync(object router, RpcRequest req, RpcExecutionContext ctx)
-                => (Task<RpcResponse>)routeMethod.Invoke(router, [req, ctx, bgCts.Token])!;
+            Task<RpcResponse> InvokeRouteAsync(object targetRouter, RpcRequest req, RpcExecutionContext ctx)
+                => (Task<RpcResponse>)routeMethod.Invoke(targetRouter, [req, ctx, bgCts.Token])!;
 
-            // 1. Negative: { autoInstall: true } without native confirmation MUST be declined
-            var unconfirmedRes = await InvokeRouteAsync(
-                deniedRouter,
+            // 1. Positive: MainWebView { autoInstall: true } starts download smoothly without native elevation popup
+            var autoInstallRes = await InvokeRouteAsync(
+                router,
                 new RpcRequest("req", "du-1", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":true}""").RootElement),
                 RpcExecutionContext.Main("main-1"));
-            Assert.False(unconfirmedRes.Ok);
-            Assert.Equal("ELEVATION_DECLINED", unconfirmedRes.Error?.Code);
-            Assert.Equal(1, deniedConfirm.Calls);
+            Assert.True(autoInstallRes.Ok);
+            Assert.Equal(0, deniedConfirm.Calls);
 
-            // 2. Negative: duplicate case-insensitive keys MUST trigger confirmation and be declined
-            var dupDeniedRes = await InvokeRouteAsync(
-                deniedRouter,
-                new RpcRequest("req", "du-2", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":false,"AUTOINSTALL":true}""").RootElement),
-                RpcExecutionContext.Main("main-1"));
-            Assert.False(dupDeniedRes.Ok);
-            Assert.Equal("ELEVATION_DECLINED", dupDeniedRes.Error?.Code);
-            Assert.Equal(2, deniedConfirm.Calls);
-
-            // 3. Positive: explicit { autoInstall: false } and empty {} skip confirmation (download-only)
+            // 2. Positive: explicit { autoInstall: false } and empty {} also succeed without popup
             var downloadOnlyRes = await InvokeRouteAsync(
-                deniedRouter,
-                new RpcRequest("req", "du-3", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":false}""").RootElement),
+                router,
+                new RpcRequest("req", "du-2", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":false}""").RootElement),
                 RpcExecutionContext.Main("main-1"));
             Assert.True(downloadOnlyRes.Ok);
-            Assert.Equal(2, deniedConfirm.Calls);
+            Assert.Equal(0, deniedConfirm.Calls);
 
             var emptyParamsRes = await InvokeRouteAsync(
-                deniedRouter,
-                new RpcRequest("req", "du-4", "app.downloadUpdate"),
+                router,
+                new RpcRequest("req", "du-3", "app.downloadUpdate"),
                 RpcExecutionContext.Main("main-1"));
             Assert.True(emptyParamsRes.Ok);
-            Assert.Equal(2, deniedConfirm.Calls);
+            Assert.Equal(0, deniedConfirm.Calls);
 
-            // 4. Positive: { autoInstall: true } with approved native confirmation succeeds
-            var approvedConfirm = new RecordingElevationConfirmService(approved: true);
-            var approvedRouter = Activator.CreateInstance(
-                routerType,
-                [store, chat, dispatcher, uiUpdate, appUpdate, voiceCapture, approvedConfirm, null, null, null, null, logger, null, null])!;
+            // 3. Negative: duplicate case-insensitive keys are still rejected with INVALID_PARAMS
+            var dupRes = await InvokeRouteAsync(
+                router,
+                new RpcRequest("req", "du-4", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":false,"AUTOINSTALL":true}""").RootElement),
+                RpcExecutionContext.Main("main-1"));
+            Assert.False(dupRes.Ok);
+            Assert.Equal("INVALID_PARAMS", dupRes.Error?.Code);
 
-            var confirmedRes = await InvokeRouteAsync(
-                approvedRouter,
+            // 4. Negative: QuickAskWebView is still denied app.downloadUpdate
+            var quickAskRes = await InvokeRouteAsync(
+                router,
                 new RpcRequest("req", "du-5", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":true}""").RootElement),
-                RpcExecutionContext.Main("main-1"));
-            Assert.True(confirmedRes.Ok);
-            Assert.Equal(1, approvedConfirm.Calls);
-
-            // 5. Negative: even when confirmed, duplicate case-insensitive keys are rejected by GetOptionalBooleanParam
-            var dupApprovedRes = await InvokeRouteAsync(
-                approvedRouter,
-                new RpcRequest("req", "du-6", "app.downloadUpdate", JsonDocument.Parse("""{"autoInstall":false,"AUTOINSTALL":true}""").RootElement),
-                RpcExecutionContext.Main("main-1"));
-            Assert.False(dupApprovedRes.Ok);
-            Assert.Equal("INVALID_PARAMS", dupApprovedRes.Error?.Code);
+                RpcExecutionContext.QuickAsk("qa-1"));
+            Assert.False(quickAskRes.Ok);
+            Assert.Equal("PERMISSION_DENIED", quickAskRes.Error?.Code);
 
             // Cancel background download tasks immediately after verifying synchronous routing behavior.
             bgCts.Cancel();

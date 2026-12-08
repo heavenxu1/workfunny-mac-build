@@ -185,8 +185,14 @@ public sealed partial class SkillLoader : IDisposable
         }
 
         var slug = SanitizeFolderName(trimmed);
-        return all.FirstOrDefault(s =>
+        var bySlug = all.FirstOrDefault(s =>
             string.Equals(Path.GetFileName(s.SkillDir), slug, StringComparison.OrdinalIgnoreCase));
+        if (bySlug is not null)
+        {
+            return bySlug;
+        }
+
+        return BuiltInSystemSkills.TryGet(trimmed);
     }
 
     public IReadOnlyList<SkillSummaryDto> ListSkills()
@@ -207,7 +213,8 @@ public sealed partial class SkillLoader : IDisposable
     public SkillDetailDto GetSkillContent(string name)
     {
         var meta = GetSkillMetadata(name);
-        if (meta is not null && File.Exists(meta.FilePath))
+        if (meta is not null &&
+            (File.Exists(meta.FilePath) || string.Equals(meta.Location, "builtin", StringComparison.OrdinalIgnoreCase)))
         {
             return new SkillDetailDto(
                 meta.Name,
@@ -349,6 +356,9 @@ public sealed partial class SkillLoader : IDisposable
         var meta = GetSkillMetadata(name)
             ?? throw new FileNotFoundException($"Skill '{name}' not found.", ResolveSkillFile(name));
 
+        var isVirtualBuiltIn = string.IsNullOrWhiteSpace(meta.SkillDir) &&
+            string.Equals(meta.Location, "builtin", StringComparison.OrdinalIgnoreCase);
+
         var effectiveCtx = varCtx is null
             ? new ExtensionVariableContext(meta.SkillDir, PluginRoot: meta.SkillDir)
             : varCtx with
@@ -356,6 +366,32 @@ public sealed partial class SkillLoader : IDisposable
                 SkillDir = meta.SkillDir,
                 PluginRoot = string.IsNullOrWhiteSpace(varCtx.PluginRoot) ? meta.SkillDir : varCtx.PluginRoot
             };
+
+        if (isVirtualBuiltIn)
+        {
+            if (string.IsNullOrWhiteSpace(assetPath))
+            {
+                if (!string.IsNullOrWhiteSpace(copyTemplateTo))
+                {
+                    throw new ArgumentException("assetPath is required when copyTemplateTo is specified.", nameof(copyTemplateTo));
+                }
+
+                var resolvedBuiltInBody = ExtensionVariableResolver.ResolveForLlm(meta.Body, effectiveCtx);
+                return new SkillLoadResult(
+                    meta.Name,
+                    meta.Description,
+                    resolvedBuiltInBody,
+                    string.Empty,
+                    meta.Context,
+                    meta.AllowedTools,
+                    meta.Model,
+                    Array.Empty<string>(),
+                    Array.Empty<string>(),
+                    Array.Empty<string>());
+            }
+
+            throw new FileNotFoundException($"Built-in skill '{meta.Name}' does not bundle external asset '{assetPath}'.", assetPath);
+        }
 
         var references = EnumerateSafeAssets(meta.SkillDir, "references");
         var templates = EnumerateSafeAssets(meta.SkillDir, "templates");

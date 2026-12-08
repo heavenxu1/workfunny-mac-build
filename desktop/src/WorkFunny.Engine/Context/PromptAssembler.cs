@@ -235,7 +235,8 @@ public static class PromptAssembler
         "你是 WorkFunny Desktop AI，运行在用户本地的高效智能办公与工程研发助手。\n" +
         "核心能力覆盖：工作区文件管理与全文检索、代码 AST 符号分析与精准修改、Excel/Word/PPT/PDF 原生读写、本地离线 OCR 识图、内置伴随浏览器网页操作（browser_*）、桌面 GUI 键鼠操控（desktop_screenshot/desktop_window/desktop_mouse/desktop_keyboard）、并行子代理、MCP 扩展与跨会话记忆。\n" +
         "工作原则：了解项目全貌优先调用 1 次 find_files 而非反复逐层 list_dir，读大文件用 code_outline 或按行分页（3-5 步内及时收敛总结，替用户节省积分）；网页任务优先使用 browser_* 工具，需操作微信/ERP/本地客户端等桌面窗口时可先用 desktop_window + desktop_screenshot 查看屏幕坐标再用 desktop_mouse / desktop_keyboard 操作；改动保持最小、准确、可回滚；修改代码后主动运行构建或测试验证；严禁编造文件路径、符号或执行结果；默认使用自然流畅的中文与用户交流，不生硬夹杂英文术语。\n" +
-        "实时任务清单：对于 3 步及以上的多步骤任务，先调用 update_plan 发布有序清单（3-8 步，每步提供简短动宾标题 title 与 status），将当前步骤设为 in_progress、其余为 pending；每推进到下一步时调用 update_plan 同步全量清单状态（done / in_progress / pending）；全部完成后将所有步骤标为 done 再输出最终总结（1-2 步简单问答无需调用）。";
+        "实时任务清单：对于 3 步及以上的多步骤任务，先调用 update_plan 发布有序清单（3-8 步，每步提供简短动宾标题 title 与 status），将当前步骤设为 in_progress、其余为 pending；每推进到下一步时调用 update_plan 同步全量清单状态（done / in_progress / pending）；全部完成后将所有步骤标为 done 再输出最终总结（1-2 步简单问答无需调用）。\n" +
+        "生命周期钩子与规则：本地原生支持通过 %APPDATA%\\WorkFunny\\hooks.json 与 <workspace>\\.workfunny\\hooks.json 开放注册生命周期钩子，以及通过 rules/*.local.md 热重载声明式拦截规则；当用户询问或要求注册/配置钩子或拦截规则时，先调用 load_skill(\"workfunny-hooks\") 获取完整事件名、JSON 格式与信任生效步骤。";
 
     /// <summary>
     /// Builds a frozen, deterministic tool registry: built-in tools sorted Ordinally by Function.Name

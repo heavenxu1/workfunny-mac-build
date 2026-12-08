@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using WorkFunny.Contracts.Dto;
+using WorkFunny.Engine.Context;
 using WorkFunny.Engine.Extensions;
+using WorkFunny.Engine.Hooks;
 using WorkFunny.Engine.Storage;
 
 namespace WorkFunny.Engine.Tests;
@@ -417,6 +420,90 @@ public sealed class SkillsAssetPackTests : IDisposable
         var custom = skills.GetSkillContent("code-review");
         Assert.Equal("User custom review", custom.Description);
         Assert.Contains("Custom user rules", custom.Content);
+    }
+
+    [Fact]
+    public void BuiltInWorkFunnyHooksSkill_IsDiscoverableViaSystemPromptAndLoadSkill_WithoutPollutingUserSkillList()
+    {
+        // System prompt guides local agent to load_skill("workfunny-hooks")
+        Assert.Contains("workfunny-hooks", PromptAssembler.StaticSystemBlock0, StringComparison.Ordinal);
+        Assert.Contains("hooks.json", PromptAssembler.StaticSystemBlock0, StringComparison.Ordinal);
+        Assert.Contains("rules/*.local.md", PromptAssembler.StaticSystemBlock0, StringComparison.Ordinal);
+
+        using var loader = new SkillLoader(_userSkillsDir, _workspaceDir);
+
+        // User/workspace list stays clean when no disk skills exist
+        Assert.Empty(loader.ListSkills());
+        Assert.Null(loader.GetSkillMetadata("nonexistent-builtin-skill"));
+
+        // On-demand load_skill("workfunny-hooks") returns full, accurate documentation
+        var loaded = loader.LoadSkillAsset(BuiltInSystemSkills.WorkFunnyHooksSkillName);
+        Assert.Equal("workfunny-hooks", loaded.Name);
+        Assert.Empty(loaded.References);
+        Assert.Empty(loaded.Templates);
+        Assert.Empty(loaded.Scripts);
+
+        foreach (var ev in Enum.GetValues<HookEvent>())
+        {
+            Assert.Contains(ev.ToProtocolName(), loaded.Content, StringComparison.Ordinal);
+        }
+
+        Assert.Contains(@"%APPDATA%\WorkFunny\hooks.json", loaded.Content, StringComparison.Ordinal);
+        Assert.Contains(@".workfunny\hooks.json", loaded.Content, StringComparison.Ordinal);
+        Assert.Contains(@"rules\*.local.md", loaded.Content, StringComparison.Ordinal);
+        Assert.Contains("退出码 `2`", loaded.Content, StringComparison.Ordinal);
+
+        // GetSkillContent also works for built-in virtual skills
+        var detail = loader.GetSkillContent("WORKFUNNY-HOOKS");
+        Assert.Equal("builtin", detail.Location);
+        Assert.Contains("hooks.json", detail.Content, StringComparison.Ordinal);
+
+        // Negative: requesting an external asset on a virtual built-in skill fails cleanly
+        Assert.Throws<FileNotFoundException>(() =>
+            loader.LoadSkillAsset("workfunny-hooks", assetPath: "references/missing.md"));
+        Assert.Throws<ArgumentException>(() =>
+            loader.LoadSkillAsset("workfunny-hooks", copyTemplateTo: "out.json"));
+    }
+
+    [Fact]
+    public void BuiltInWorkFunnyHooksSkill_ExamplesParseCleanly_AndCanBeOverriddenByUserSkill()
+    {
+        using var loader = new SkillLoader(_userSkillsDir, _workspaceDir);
+        var loaded = loader.LoadSkillAsset(BuiltInSystemSkills.WorkFunnyHooksSkillName);
+
+        // Extract every ```json fenced block from the built-in skill body and verify real HooksConfigLoader parses it with 0 diagnostics
+        var jsonMatches = Regex.Matches(loaded.Content, @"```json\s*\r?\n([\s\S]*?)\r?\n```");
+        Assert.True(jsonMatches.Count >= 2, $"Expected at least 2 JSON config examples in workfunny-hooks, found {jsonMatches.Count}.");
+
+        foreach (Match m in jsonMatches)
+        {
+            var hooks = HooksConfigLoader.ParseHooksJson(m.Groups[1].Value, source: "workspace", baseDir: _workspaceDir, out var diagnostics);
+            Assert.Empty(diagnostics);
+            Assert.NotEmpty(hooks);
+        }
+
+        // Extract the ```markdown fenced Hookify rule example and verify real HookifyRuleEngine parses it
+        var mdMatch = Regex.Match(loaded.Content, @"```markdown\s*\r?\n([\s\S]*?)\r?\n```");
+        Assert.True(mdMatch.Success, "Expected a markdown Hookify rule example in workfunny-hooks.");
+        var rule = HookifyRuleEngine.ParseRuleFile(Path.Combine(_workspaceDir, ".workfunny", "rules", "block-force-push.local.md"), mdMatch.Groups[1].Value, source: "workspace");
+        Assert.NotNull(rule);
+        Assert.Equal("block-force-push", rule!.Name);
+        Assert.Equal(HookifyAction.Deny, rule.Action);
+        Assert.NotNull(rule.Events);
+        Assert.Contains(HookEvent.PreToolUse, rule.Events!);
+
+        // User-authored SKILL.md with the same name overrides the built-in guidance
+        CreateSkill(_userSkillsDir, "workfunny-hooks", """
+            ---
+            name: workfunny-hooks
+            description: Custom team hooks guide
+            ---
+            # Custom Team Hooks
+            """);
+
+        var overridden = loader.LoadSkillAsset("workfunny-hooks");
+        Assert.Equal("Custom team hooks guide", overridden.Description);
+        Assert.Contains("Custom Team Hooks", overridden.Content, StringComparison.Ordinal);
     }
 
     private static string CreateSkill(string rootDir, string folderName, string skillMdContent)

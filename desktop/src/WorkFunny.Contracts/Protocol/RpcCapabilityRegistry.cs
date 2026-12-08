@@ -134,8 +134,8 @@ public static class RpcCapabilityRegistry
         Reg("app.heartbeat", RpcCapabilityClass.HostControl, MainAndQuickAsk, NativeConfirmationRule.Never, "Report renderer heartbeat to the UI update watchdog."),
         Reg("app.applyUiUpdate", RpcCapabilityClass.PrivilegedConfigOrExtension, MainOnly, NativeConfirmationRule.Never, "Switch WebView virtual host mapping to downloaded UI update bundle."),
         Reg("app.checkUpdate", RpcCapabilityClass.ReadOnly, MainOnly, NativeConfirmationRule.Never, "Check for desktop installer updates."),
-        Reg("app.downloadUpdate", RpcCapabilityClass.PrivilegedConfigOrExtension, MainOnly, NativeConfirmationRule.Conditional, "Download latest desktop installer update (requires native confirmation when autoInstall is enabled)."),
-        Reg("app.installUpdate", RpcCapabilityClass.PrivilegedConfigOrExtension, MainOnly, NativeConfirmationRule.Always, "Verify and launch desktop installer update."),
+        Reg("app.downloadUpdate", RpcCapabilityClass.HostControl, MainOnly, NativeConfirmationRule.Never, "Download latest desktop installer update (verified via SHA-512 against configured update server; interactive installer UI prompts user)."),
+        Reg("app.installUpdate", RpcCapabilityClass.HostControl, MainOnly, NativeConfirmationRule.Never, "Verify SHA-512 and launch interactive desktop installer update."),
         Reg("app.openLogsDir", RpcCapabilityClass.HostControl, MainOnly, NativeConfirmationRule.Never, "Open the local diagnostic logs folder in OS file explorer."),
         Reg("app.revealDiagnosticExport", RpcCapabilityClass.HostControl, MainOnly, NativeConfirmationRule.Never, "Reveal an exported diagnostic archive in OS file explorer."),
         Reg("app.openExternal", RpcCapabilityClass.HostControl, MainOnly, NativeConfirmationRule.Never, "Open an http/https external URL in the default OS browser."),
@@ -362,7 +362,6 @@ public static class RpcCapabilityRegistry
             {
                 "ext.toggleMcp" or "ext.togglePlugin" => EvaluateToggleConfirmation(paramsElement),
                 "app.saveSettings" => EvaluateSaveSettingsConfirmation(paramsElement, currentApiBaseUrl),
-                "app.downloadUpdate" => EvaluateDownloadUpdateConfirmation(paramsElement),
                 _ => true // Fail-closed for any unknown conditional method.
             },
             _ => true
@@ -385,34 +384,6 @@ public static class RpcCapabilityRegistry
 
         // Only explicitly disabling (enabled == false) skips native elevation confirmation.
         return enabledEl.ValueKind != JsonValueKind.False;
-    }
-
-    private static bool EvaluateDownloadUpdateConfirmation(JsonElement? paramsElement)
-    {
-        if (paramsElement is null || paramsElement.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
-        {
-            return false;
-        }
-
-        if (paramsElement.Value.ValueKind != JsonValueKind.Object)
-        {
-            // Fail-closed on malformed params object.
-            return true;
-        }
-
-        if (!TryGetSinglePropertyCaseInsensitive(paramsElement.Value, "autoInstall", out var autoInstallEl, out var hasDuplicates))
-        {
-            return false;
-        }
-
-        if (hasDuplicates)
-        {
-            // Fail-closed on duplicate case-insensitive autoInstall keys (parser differential protection).
-            return true;
-        }
-
-        // Only explicit boolean false skips native elevation confirmation; true or non-boolean values fail closed.
-        return autoInstallEl.ValueKind != JsonValueKind.False;
     }
 
     private static bool EvaluateSaveSettingsConfirmation(JsonElement? paramsElement, string? currentApiBaseUrl)

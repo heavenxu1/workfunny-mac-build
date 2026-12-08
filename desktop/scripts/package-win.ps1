@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Version = "3.2.8",
+    [string]$Version = "3.2.10",
     [switch]$SkipUiBuild,
     [switch]$SkipPublish,
     [switch]$IncludeSymbols,

@@ -538,32 +538,71 @@ test('adaptiveStreamPacer paces coarse Gemini bursts smoothly without splitting 
     },
   )
 
-  // Fine-grained token (<= 12 code points) emits completely in 1 frame
-  pacer.push('s1', '你好世界')
+  // Tiny token (<= 2 code points) emits completely in 1 frame
+  pacer.push('s1', '你好')
   assert.ok(nextFrame)
   fakeNow += 16
   nextFrame()
-  assert.deepEqual(emitted, [{ key: 's1', chunk: '你好世界' }])
+  assert.deepEqual(emitted, [{ key: 's1', chunk: '你好' }])
   assert.equal(pacer.hasPending(), false)
 
-  // Coarse 140-code-point Gemini chunk with emojis paces across multiple 16ms frames seamlessly
+  // Coarse ~110-code-point Gemini chunk with emojis paces smoothly by dt (~0.7s @ 60fps, ~40 frames) without splitting emojis
   emitted.length = 0
   const burst = '这是一段来自 Gemini 上游网关的粗粒度多句合并文本块 🚀✨，用于验证客户端逐帧平滑匀速输出而不会整段瞬间蹦出。'.repeat(2)
   pacer.push('s1', burst)
   let frameCount = 0
-  while (pacer.hasPending() && frameCount < 30) {
+  while (pacer.hasPending() && frameCount < 120) {
     assert.ok(nextFrame, 'frame must stay scheduled while buffer remains')
-    fakeNow += 16
+    fakeNow += 16.67
     frameCount += 1
     nextFrame()
   }
-  assert.ok(frameCount >= 4 && frameCount <= 16, `expected smooth multi-frame pacing, got ${frameCount} frames`)
+  assert.ok(frameCount >= 25 && frameCount <= 90, `expected natural readable dt pacing, got ${frameCount} frames`)
   assert.equal(emitted.map((e) => e.chunk).join(''), burst)
   for (const item of emitted) {
     assert.doesNotMatch(item.chunk, /[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/, 'must never emit lone UTF-16 surrogate')
   }
 
-  // Background throttled frame (>= 65ms gap) flushes entire buffer immediately without 10fps lag
+  // Frame-rate independence: 60Hz (16.67ms) vs 144Hz (6.94ms) produce near-identical char output over 250ms
+  const runRateSample = (stepMs) => {
+    let fNow = 5000
+    let cb = null
+    let out = ''
+    const p = createAdaptiveStreamPacer(
+      (_k, c) => {
+        out += c
+      },
+      {
+        now: () => fNow,
+        canAnimate: () => true,
+        scheduler: {
+          request(fn) {
+            cb = fn
+            return () => {
+              cb = null
+            }
+          },
+        },
+      },
+    )
+    p.push('rate', '高刷屏与六十赫兹帧率无关流式速度测试文本内容'.repeat(25))
+    const endAt = fNow + 250
+    while (cb && fNow < endAt) {
+      fNow += stepMs
+      const fn = cb
+      cb = null
+      fn()
+    }
+    return out.length
+  }
+  const charsAt60Hz = runRateSample(16.67)
+  const charsAt144Hz = runRateSample(6.94)
+  assert.ok(
+    Math.abs(charsAt60Hz - charsAt144Hz) <= 12,
+    `expected 60Hz (${charsAt60Hz}) and 144Hz (${charsAt144Hz}) to emit nearly identical counts over 250ms`,
+  )
+
+  // Background throttled frame (>= 65ms gap in non-DOM headless env) flushes entire buffer immediately
   emitted.length = 0
   pacer.push('s-bg', '后台窗口节流一次性补齐内容'.repeat(6))
   fakeNow += 100
@@ -585,16 +624,16 @@ test('adaptiveStreamPacer paces coarse Gemini bursts smoothly without splitting 
   assert.equal(doneCount, 1, 'flushAll must invoke pending drain completion callback immediately')
   assert.equal(emitted.map((e) => e.chunk).join(''), '结尾剩余长段落平滑收尾测试文本内容'.repeat(4))
 
-  // Visible DOM render jitter (e.g. 100ms frame while document.hidden === false) must keep smooth pacing instead of dumping the whole buffer
+  // Visible DOM render stall (even 500ms while document.hidden === false) clamps dt and keeps streaming instead of snap-dumping
   const origDoc = globalThis.document
   try {
     globalThis.document = { hidden: false }
     emitted.length = 0
-    pacer.push('s-vis', '可见窗口渲染偶发慢帧仍保持流式逐帧输出测试'.repeat(4))
-    fakeNow += 100
+    pacer.push('s-vis', '可见窗口渲染偶发慢帧仍保持流式逐帧输出测试'.repeat(6))
+    fakeNow += 500
     nextFrame()
     assert.equal(emitted.length, 1)
-    assert.equal(pacer.hasPending(), true, 'visible DOM 100ms frame must continue streaming instead of snap-dumping')
+    assert.equal(pacer.hasPending(), true, 'visible DOM 500ms stall must clamp dt and keep streaming instead of snap-dumping')
 
     // Hidden DOM (minimized/tray) flushes immediately
     globalThis.document = { hidden: true }
@@ -612,11 +651,11 @@ test('adaptiveStreamPacer paces coarse Gemini bursts smoothly without splitting 
   pacer.drainAndRun('s-turn', () => {
     priorDoneOrder = emitted.length
   })
-  pacer.push('s-turn', '第二轮新消息开头')
+  pacer.push('s-turn', '新起')
   assert.equal(priorDoneOrder, 1, 'prior drain callback must fire right after prior text flushes and BEFORE Turn 2 text')
   fakeNow += 16
   nextFrame()
-  assert.equal(emitted[emitted.length - 1].chunk, '第二轮新消息开头')
+  assert.equal(emitted[emitted.length - 1].chunk, '新起')
 })
 
 test('turnTimeline & ThinkingBlock stream live reasoning, seal duration on tool/text transition, and avoid v-html', () => {
@@ -1568,13 +1607,13 @@ test('chatStore telemetry/metadata events (chat.stepUsage, chat.sessionRenamed, 
     assert.equal(store.activeMessages.value[0].streaming, true)
 
     // Drain remaining frames smoothly until complete
-    while (scheduledRaf && frames < 40) {
+    while (scheduledRaf && frames < 160) {
       const cb = scheduledRaf
       scheduledRaf = null
       cb()
       frames += 1
     }
-    assert.ok(frames >= 5, `expected multi-frame smooth pacing, got ${frames} frames`)
+    assert.ok(frames >= 20, `expected smooth multi-frame pacing, got ${frames} frames`)
     assert.equal(store.activeMessages.value[0].content, fullReply)
     assert.equal(store.activeMessages.value[0].streaming, false)
 

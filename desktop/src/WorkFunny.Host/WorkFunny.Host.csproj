@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WorkFunny.Host</AssemblyName>
     <RootNamespace>WorkFunny.Host</RootNamespace>
-    <Version>3.2.8</Version>
+    <Version>3.2.10</Version>
     <Product>WorkFunny Desktop</Product>
     <Company>WorkFunny</Company>
     <Authors>WorkFunny</Authors>

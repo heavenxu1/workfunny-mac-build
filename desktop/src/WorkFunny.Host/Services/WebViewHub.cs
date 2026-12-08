@@ -509,16 +509,25 @@ public sealed class WebViewHub : IDisposable
         {
             if (SharedBufferPayloadHelper.RequiresSharedBuffer(json))
             {
-                var bytes = SharedBufferPayloadHelper.EncodeUtf8Payload(json);
-                using var sharedBuffer = core.Environment.CreateSharedBuffer((ulong)bytes.Length);
-                using (var stream = sharedBuffer.OpenStream())
+                try
                 {
-                    stream.Write(bytes, 0, bytes.Length);
-                }
+                    var bytes = SharedBufferPayloadHelper.EncodeUtf8Payload(json);
+                    using var sharedBuffer = core.Environment.CreateSharedBuffer((ulong)bytes.Length);
+                    using (var stream = sharedBuffer.OpenStream())
+                    {
+                        stream.Write(bytes, 0, bytes.Length);
+                    }
 
-                var metaJson = SharedBufferPayloadHelper.BuildMetaJson(bytes.Length, kind: "rpc");
-                core.PostSharedBufferToScript(sharedBuffer, CoreWebView2SharedBufferAccess.ReadOnly, metaJson);
-                return;
+                    var metaJson = SharedBufferPayloadHelper.BuildMetaJson(bytes.Length, kind: "rpc");
+                    core.PostSharedBufferToScript(sharedBuffer, CoreWebView2SharedBufferAccess.ReadOnly, metaJson);
+                    return;
+                }
+                catch (Exception sbEx)
+                {
+                    // Older WebView2 runtimes (< 114) lack CreateSharedBuffer / PostSharedBufferToScript;
+                    // fall back to standard PostWebMessageAsJson instead of dropping the response.
+                    _logger.Warn("host.ipc", $"SharedBuffer unavailable, falling back to PostWebMessageAsJson: {sbEx.Message}");
+                }
             }
 
             core.PostWebMessageAsJson(json);

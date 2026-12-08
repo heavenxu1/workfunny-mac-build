@@ -20,8 +20,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("WorkFunny")]
 [assembly: AssemblyProduct("WorkFunny Desktop")]
 [assembly: AssemblyCopyright("Copyright © 2026 WorkFunny")]
-[assembly: AssemblyVersion("3.2.8.0")]
-[assembly: AssemblyFileVersion("3.2.8.0")]
+[assembly: AssemblyVersion("3.2.10.0")]
+[assembly: AssemblyFileVersion("3.2.10.0")]
 
 namespace WorkFunny.SetupShell
 {

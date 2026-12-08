@@ -342,10 +342,11 @@ public partial class MainWindow : Window
         {
             settings.IsNonClientRegionSupportEnabled = true;
         }
-        catch (Exception ex) when (ex is InvalidCastException or NotSupportedException or COMException)
+        catch (Exception ex)
         {
-            // Older Evergreen WebView2 Runtime (< 124) does not implement ICoreWebView2Settings9.
-            // Degrade gracefully instead of aborting WebView2 initialization.
+            // Older Evergreen WebView2 Runtime (< 124, including Win7/LTSC v109) does not implement
+            // ICoreWebView2Settings9 and the WebView2 .NET SDK wraps the failed QI in a runtime
+            // unsupported exception. Never abort WebView2 initialization for an optional titlebar flag.
             Debug.WriteLine($"[WorkFunny.Host] Non-client region support unavailable on {windowTag} WebView2 runtime: {ex.Message}");
             LocalDiagnosticLogger.Default.Warn(
                 "host.webview",

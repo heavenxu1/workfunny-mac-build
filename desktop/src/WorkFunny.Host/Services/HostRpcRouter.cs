@@ -300,11 +300,6 @@ public sealed class HostRpcRouter
             if (string.Equals(request.Method, "app.downloadUpdate", StringComparison.Ordinal))
             {
                 var autoInstall = GetOptionalBooleanParam(request.Params, "autoInstall", defaultValue: false);
-                if (autoInstall && !effectiveCtx.NativeConfirmed)
-                {
-                    _logger.Warn("host.security", "Blocked app.downloadUpdate with autoInstall=true without native confirmation.", new { request.Method, effectiveCtx.ConnectionId, effectiveCtx.TrustLevel });
-                    return RpcResponse.Fail(request.Id, "PERMISSION_DENIED", "Native confirmation is required to auto-install desktop updates.");
-                }
                 _ = Task.Run(async () =>
                 {
                     try
