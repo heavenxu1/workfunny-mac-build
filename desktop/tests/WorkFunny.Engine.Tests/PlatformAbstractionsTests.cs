@@ -58,7 +58,8 @@ public sealed class PlatformAbstractionsTests : IDisposable
         else
         {
             Assert.Equal("/", PathKey.Normalize("/"));
-            Assert.Equal("/tmp/repo", PathKey.Normalize("/tmp/repo/"));
+            var expectedTmpRepo = OperatingSystem.IsMacOS() ? "/private/tmp/repo" : "/tmp/repo";
+            Assert.Equal(expectedTmpRepo, PathKey.Normalize("/tmp/repo/"));
             Assert.NotEqual(
                 PathKey.NormalizeForCompare("/tmp/Repo"),
                 PathKey.NormalizeForCompare("/tmp/repo"));

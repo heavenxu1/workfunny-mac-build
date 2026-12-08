@@ -100,6 +100,7 @@ export function createAdaptiveStreamPacer(
     (() => options.scheduler !== undefined || typeof globalThis.requestAnimationFrame === 'function')
 
   const pending = new Map<string, string>()
+  const carry = new Map<string, number>()
   const drainCallbacks = new Map<string, Array<() => void>>()
   let cancelScheduled: (() => void) | null = null
   let lastScheduleMs = 0
@@ -144,6 +145,15 @@ export function createAdaptiveStreamPacer(
     }
   }
 
+  function computeCharsPerSecond(totalCp: number, isDraining: boolean): number {
+    if (isDraining) {
+      // Smoothly finishes tail after chat.done: 150 cps baseline, scaling up to 380 cps on large backlogs.
+      return 150 + Math.min(230, totalCp * 0.55)
+    }
+    // Natural readable streaming pace: 110 cps baseline, scaling up to 320 cps on large bursts.
+    return 110 + Math.min(210, totalCp * 0.45)
+  }
+
   function stepFrame(): void {
     cancelScheduled = null
     if (pending.size === 0 && drainCallbacks.size === 0) return
@@ -151,19 +161,25 @@ export function createAdaptiveStreamPacer(
     const now = nowFn()
     const hasDom = typeof document !== 'undefined'
     const isHiddenDoc = hasDom && document.hidden === true
-    const gapLimitMs = hasDom ? 350 : 65
-    const throttledBackground = isHiddenDoc || (lastScheduleMs > 0 && now - lastScheduleMs >= gapLimitMs)
+    const rawElapsedMs = lastScheduleMs > 0 ? Math.max(0, now - lastScheduleMs) : 16.67
+    // Only snap-flush when the window is actually hidden (minimized/tray), or in headless non-DOM
+    // environments where a long timer gap signals throttled background execution.
+    // Visible DOM windows clamp dt instead of snap-dumping the entire answer on a slow render frame.
+    const throttledBackground = isHiddenDoc || (!hasDom && lastScheduleMs > 0 && rawElapsedMs >= 65)
+    const dtMs = rawElapsedMs > 0 ? Math.min(Math.max(rawElapsedMs, 4), 80) : 16.67
 
     const entries = Array.from(pending.entries())
     for (const [key, buf] of entries) {
       if (!buf) {
         pending.delete(key)
+        carry.delete(key)
         runDrainCallbacksForKey(key)
         continue
       }
 
       if (throttledBackground || !canAnimate()) {
         pending.delete(key)
+        carry.delete(key)
         safeApply(key, buf)
         runDrainCallbacksForKey(key)
         continue
@@ -171,22 +187,29 @@ export function createAdaptiveStreamPacer(
 
       const isDraining = drainCallbacks.has(key)
       const totalCp = countCodePoints(buf)
-      const threshold = isDraining ? 18 : 12
-      if (totalCp <= threshold) {
+      if (totalCp <= 2) {
         pending.delete(key)
+        carry.delete(key)
         safeApply(key, buf)
         runDrainCallbacksForKey(key)
         continue
       }
 
-      const stepCp = isDraining
-        ? Math.min(28, Math.max(10, Math.ceil(totalCp * 0.14)))
-        : Math.min(36, Math.max(6, Math.ceil(totalCp * 0.10)))
+      const cps = computeCharsPerSecond(totalCp, isDraining)
+      const budget = (carry.get(key) ?? 0) + (cps * dtMs) / 1000
+      const stepCp = Math.floor(budget)
+      if (stepCp < 1) {
+        carry.set(key, budget)
+        continue
+      }
+
+      carry.set(key, budget - stepCp)
       const { head, rest } = sliceCodePointsPrefix(buf, stepCp)
       if (rest) {
         pending.set(key, rest)
       } else {
         pending.delete(key)
+        carry.delete(key)
       }
       if (head) {
         safeApply(key, head)
@@ -220,6 +243,7 @@ export function createAdaptiveStreamPacer(
 
   function flushKey(key: string): void {
     const buf = pending.get(key)
+    carry.delete(key)
     if (buf !== undefined) {
       pending.delete(key)
       if (buf) {
@@ -232,7 +256,7 @@ export function createAdaptiveStreamPacer(
 
   function drainAndRun(key: string, onComplete: () => void): void {
     const buf = pending.get(key) ?? ''
-    if (!buf || !canAnimate() || countCodePoints(buf) <= 18) {
+    if (!buf || !canAnimate() || countCodePoints(buf) <= 2) {
       flushKey(key)
       onComplete()
       return
@@ -249,6 +273,7 @@ export function createAdaptiveStreamPacer(
       cancelScheduled = null
       cancel()
     }
+    carry.clear()
     if (pending.size > 0) {
       const snapshot = Array.from(pending.entries())
       pending.clear()

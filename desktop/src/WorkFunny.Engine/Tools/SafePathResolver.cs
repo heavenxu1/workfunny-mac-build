@@ -80,6 +80,16 @@ public sealed class SafePathResolver
     internal const uint IoReparseTagSymlink = 0xA000000C;
     private const uint FileAttributeReparsePoint = 0x0400;
 
+    private static readonly string[] PosixForbiddenSystemDirs =
+    [
+        "/etc",
+        "/private/etc",
+        "/System",
+        "/Library/Keychains",
+        "/proc",
+        "/sys"
+    ];
+
     private static readonly HashSet<string> AllowedEnvSampleNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ".env.example",
@@ -470,6 +480,18 @@ public sealed class SafePathResolver
         {
             reason = $"L0 Forbidden Zone: Windows system directory '{_windowsDir}' is strictly blocked.";
             return true;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (var posixSystemDir in PosixForbiddenSystemDirs)
+            {
+                if (PermissionGuard.IsInsideDirectory(posixSystemDir, normalized))
+                {
+                    reason = $"L0 Forbidden Zone: POSIX/macOS system directory '{posixSystemDir}' is strictly blocked.";
+                    return true;
+                }
+            }
         }
 
         if (IsBrowserCredentialPath(normalized))
