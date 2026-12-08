@@ -1738,6 +1738,15 @@ public sealed class AgentLoop
                     }
                 }
 
+                if (string.Equals(finishReason, "length", StringComparison.OrdinalIgnoreCase) &&
+                    forceSummaryReason is null &&
+                    subagentId is null)
+                {
+                    const string truncationNotice = "\n\n> ⚠️ 本轮输出已达到单次最大长度上限，内容可能未显示完整；回复「继续」可接着输出。";
+                    finalContent += truncationNotice;
+                    emit("chat.delta", new ChatDeltaEvent(sessionId, turnId, currentAssistantId, truncationNotice));
+                }
+
                 if (persistToDb)
                 {
                     _db.UpdateMessageContent(currentAssistantId, finalContent);

@@ -4,7 +4,7 @@ Unicode True
 !include "LogicLib.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "3.2.6"
+  !define APP_VERSION "3.2.8"
 !endif
 !ifndef PUBLISH_DIR
   !define PUBLISH_DIR "..\dist\win-x64-standalone"

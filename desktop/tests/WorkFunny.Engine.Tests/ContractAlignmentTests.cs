@@ -75,8 +75,13 @@ public sealed partial class ContractAlignmentTests
             $"Host RPC methods missing from RpcCapabilityRegistry: {string.Join(", ", missing)}");
 
         var quickAskWindowPath = Path.Combine(repoRoot, "desktop", "src", "WorkFunny.Host", "Views", "QuickAskWindow.xaml.cs");
-        Assert.Contains("IsNonClientRegionSupportEnabled = true", File.ReadAllText(mainWindowPath), StringComparison.Ordinal);
-        Assert.Contains("IsNonClientRegionSupportEnabled = true", File.ReadAllText(quickAskWindowPath), StringComparison.Ordinal);
+        var mainWindowSource = File.ReadAllText(mainWindowPath);
+        var quickAskSource = File.ReadAllText(quickAskWindowPath);
+        Assert.Contains("IsNonClientRegionSupportEnabled = true", mainWindowSource, StringComparison.Ordinal);
+        Assert.True(
+            quickAskSource.Contains("IsNonClientRegionSupportEnabled = true", StringComparison.Ordinal) ||
+            quickAskSource.Contains("TryEnableNonClientRegionSupport(", StringComparison.Ordinal),
+            "QuickAskWindow must enable WebView2 non-client region support (directly or via TryEnableNonClientRegionSupport).");
     }
 
     [Fact]

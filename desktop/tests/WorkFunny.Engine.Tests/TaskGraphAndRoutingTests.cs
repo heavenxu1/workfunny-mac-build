@@ -126,6 +126,29 @@ public sealed class TaskGraphAndRoutingTests
     }
 
     [Fact]
+    public async Task SubagentModelRouter_RanksByRealPer1kCreditsWhenMultipliersAreUniform_NeverPicksExpensiveOpusForFast()
+    {
+        IReadOnlyList<ModelInfoDto> prodLikeCatalog =
+        [
+            new("claude-opus-5-5-high", "Claude Opus 5.5 High", 1.0m, "pro", Accessible: true, InputCreditsPer1k: 35m, OutputCreditsPer1k: 140m, DefaultMaxOutput: 16384),
+            new("gemini-4-carbon-high", "Gemini 4 Carbon High", 1.0m, "free", Accessible: true, InputCreditsPer1k: 6m, OutputCreditsPer1k: 20m, DefaultMaxOutput: 16384),
+            new("glm-5.3", "GLM-5.3", 1.0m, "free", Accessible: true, InputCreditsPer1k: 2.5m, OutputCreditsPer1k: 7.5m, DefaultMaxOutput: 16384),
+            new("glm-5.3-flashx-legal", "GLM-5.3 FlashX Legal", 1.0m, "free", Accessible: true, InputCreditsPer1k: 1.0m, OutputCreditsPer1k: 2.0m, DefaultMaxOutput: 16384),
+            new("glm-5.3-flash", "GLM-5.3 Flash", 1.0m, "free", Accessible: true, InputCreditsPer1k: 1.0m, OutputCreditsPer1k: 2.0m, DefaultMaxOutput: 16384)
+        ];
+        var router = new SubagentModelRouter(_ => Task.FromResult(prodLikeCatalog));
+
+        var fast = await router.SelectModelAsync(ModelTiers.Fast, "glm-5.3");
+        Assert.Equal("glm-5.3-flash", fast.ModelId);
+
+        var strong = await router.SelectModelAsync(ModelTiers.Strong, "glm-5.3");
+        Assert.Equal("claude-opus-5-5-high", strong.ModelId);
+
+        var balanced = await router.SelectModelAsync(ModelTiers.Balanced, "glm-5.3");
+        Assert.Equal("glm-5.3", balanced.ModelId);
+    }
+
+    [Fact]
     public async Task SubagentModelRouter_FallsBackToParent_WhenCatalogEmptyFetchFailsOrNoneAccessible()
     {
         var emptyRouter = new SubagentModelRouter(_ => Task.FromResult<IReadOnlyList<ModelInfoDto>>([]));

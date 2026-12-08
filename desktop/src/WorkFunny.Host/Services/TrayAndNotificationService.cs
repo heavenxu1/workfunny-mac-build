@@ -47,6 +47,8 @@ public sealed class TrayAndNotificationService : IDisposable
     private const uint ImageIcon = 1;
     private const uint LrLoadFromFile = 0x00000010;
     private const uint LrDefaultSize = 0x00000040;
+    private const int SmCxSmIcon = 49;
+    private const int SmCySmIcon = 50;
     private static readonly IntPtr IdiApplication = new(32512);
     private static readonly IntPtr HwndMessage = new(-3);
 
@@ -493,6 +495,12 @@ public sealed class TrayAndNotificationService : IDisposable
 
     private void LoadTrayIcon()
     {
+        var cx = GetSystemMetrics(SmCxSmIcon);
+        var cy = GetSystemMetrics(SmCySmIcon);
+        if (cx <= 0) cx = 32;
+        if (cy <= 0) cy = 32;
+
+        // 1. Prefer crisp multi-res app-icon.ico shipped alongside the executable
         var iconPath = Path.Combine(AppContext.BaseDirectory, "assets", "app-icon.ico");
         if (!File.Exists(iconPath))
         {
@@ -501,7 +509,11 @@ public sealed class TrayAndNotificationService : IDisposable
 
         if (File.Exists(iconPath))
         {
-            var loaded = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 16, 16, LrLoadFromFile | LrDefaultSize);
+            var loaded = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, cx, cy, LrLoadFromFile);
+            if (loaded == IntPtr.Zero)
+            {
+                loaded = LoadImageW(IntPtr.Zero, iconPath, ImageIcon, 0, 0, LrLoadFromFile | LrDefaultSize);
+            }
             if (loaded != IntPtr.Zero)
             {
                 _hIcon = loaded;
@@ -510,6 +522,42 @@ public sealed class TrayAndNotificationService : IDisposable
             }
         }
 
+        // 2. Fallback to the Win32 ApplicationIcon embedded in WorkFunny.Host.exe (resource ID 32512 / index 0)
+        var moduleHandle = GetModuleHandleW(null);
+        if (moduleHandle != IntPtr.Zero)
+        {
+            var fromModule = LoadImageW(moduleHandle, IdiApplication, ImageIcon, cx, cy, 0);
+            if (fromModule != IntPtr.Zero)
+            {
+                _hIcon = fromModule;
+                _ownsIcon = true;
+                return;
+            }
+        }
+
+        var exePath = Process.GetCurrentProcess().MainModule?.FileName;
+        if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+        {
+            var largeIcons = new IntPtr[1];
+            var smallIcons = new IntPtr[1];
+            var extracted = ExtractIconExW(exePath, 0, largeIcons, smallIcons, 1);
+            if (extracted > 0)
+            {
+                var chosen = smallIcons[0] != IntPtr.Zero ? smallIcons[0] : largeIcons[0];
+                if (smallIcons[0] != IntPtr.Zero && largeIcons[0] != IntPtr.Zero)
+                {
+                    DestroyIcon(largeIcons[0]);
+                }
+                if (chosen != IntPtr.Zero)
+                {
+                    _hIcon = chosen;
+                    _ownsIcon = true;
+                    return;
+                }
+            }
+        }
+
+        // 3. Last resort: generic Windows application icon
         _hIcon = LoadIconW(IntPtr.Zero, IdiApplication);
         _ownsIcon = false;
     }
@@ -632,6 +680,23 @@ public sealed class TrayAndNotificationService : IDisposable
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadImageW(IntPtr hInst, string name, uint type, int cx, int cy, uint fuLoad);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImageW(IntPtr hInst, IntPtr name, uint type, int cx, int cy, uint fuLoad);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr GetModuleHandleW(string? lpModuleName);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconExW(
+        string lpszFile,
+        int nIconIndex,
+        [Out] IntPtr[]? phiconLarge,
+        [Out] IntPtr[]? phiconSmall,
+        uint nIcons);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr lpIconName);

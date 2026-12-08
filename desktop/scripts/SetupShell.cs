@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Threading;
@@ -12,14 +13,15 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("WorkFunny Desktop Setup")]
 [assembly: AssemblyDescription("WorkFunny Desktop 安装向导")]
 [assembly: AssemblyCompany("WorkFunny")]
 [assembly: AssemblyProduct("WorkFunny Desktop")]
 [assembly: AssemblyCopyright("Copyright © 2026 WorkFunny")]
-[assembly: AssemblyVersion("3.2.6.0")]
-[assembly: AssemblyFileVersion("3.2.6.0")]
+[assembly: AssemblyVersion("3.2.8.0")]
+[assembly: AssemblyFileVersion("3.2.8.0")]
 
 namespace WorkFunny.SetupShell
 {
@@ -34,6 +36,10 @@ namespace WorkFunny.SetupShell
     internal static class Program
     {
         public const string TrailerMagic = "WFSFX320";
+        private const string WebView2ClientGuid = "{F3017226-0D0A-4F14-9604-649B1B72B086}";
+        private const string WebView2BootstrapperUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+        private const string WebView2BootstrapperFileName = "MicrosoftEdgeWebview2Setup.exe";
+        private static readonly Version MinWebView2Version = new Version(126, 0, 0, 0);
 
         [STAThread]
         public static int Main(string[] args)
@@ -219,16 +225,220 @@ namespace WorkFunny.SetupShell
                     WorkingDirectory = tempRoot
                 };
 
+                int exitCode;
                 using (Process proc = Process.Start(psi))
                 {
                     if (proc == null) return 4;
                     proc.WaitForExit();
-                    return proc.ExitCode;
+                    exitCode = proc.ExitCode;
                 }
+
+                if (exitCode == 0)
+                {
+                    string resolvedDir = !string.IsNullOrEmpty(customDir)
+                        ? customDir
+                        : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "WorkFunny");
+                    EnsureWebView2Runtime(selfPath, resolvedDir, tempRoot, null);
+                }
+
+                return exitCode;
             }
             finally
             {
                 TryDeleteDirectory(tempRoot);
+            }
+        }
+
+        public static Version GetInstalledWebView2Version()
+        {
+            Version best = null;
+            string[] subKeys = new string[]
+            {
+                @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\" + WebView2ClientGuid,
+                @"SOFTWARE\Microsoft\EdgeUpdate\Clients\" + WebView2ClientGuid
+            };
+
+            for (int i = 0; i < subKeys.Length; i++)
+            {
+                Version v = TryReadRegistryVersion(Registry.LocalMachine, subKeys[i]);
+                if (v != null && (best == null || v > best))
+                {
+                    best = v;
+                }
+            }
+
+            Version userVer = TryReadRegistryVersion(
+                Registry.CurrentUser,
+                @"Software\Microsoft\EdgeUpdate\Clients\" + WebView2ClientGuid);
+            if (userVer != null && (best == null || userVer > best))
+            {
+                best = userVer;
+            }
+
+            return best;
+        }
+
+        private static Version TryReadRegistryVersion(RegistryKey root, string subKeyPath)
+        {
+            try
+            {
+                using (RegistryKey key = root.OpenSubKey(subKeyPath, false))
+                {
+                    if (key == null) return null;
+                    object raw = key.GetValue("pv");
+                    if (raw == null) return null;
+                    string text = raw.ToString();
+                    if (string.IsNullOrWhiteSpace(text)) return null;
+                    Version parsed;
+                    if (Version.TryParse(text.Trim(), out parsed) && parsed.Major > 0)
+                    {
+                        return parsed;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
+        }
+
+        public static bool IsWebView2VersionSufficient(Version installed)
+        {
+            return installed != null && installed >= MinWebView2Version;
+        }
+
+        public static bool EnsureWebView2Runtime(
+            string selfExePath,
+            string targetInstallDir,
+            string tempRoot,
+            Action<string, string> onStatus)
+        {
+            Version current = GetInstalledWebView2Version();
+            if (IsWebView2VersionSufficient(current))
+            {
+                return true;
+            }
+
+            string actionLabel = current == null
+                ? "正在安装 Microsoft Edge WebView2 运行时组件"
+                : "正在升级 Microsoft Edge WebView2 运行时组件（当前 v" + current.ToString() + "）";
+
+            if (onStatus != null)
+            {
+                onStatus(actionLabel, "首次配置系统浏览器内核，请稍候约 30-60 秒...");
+            }
+
+            string bootstrapperPath = null;
+            try
+            {
+                string bundledInInstall = !string.IsNullOrEmpty(targetInstallDir)
+                    ? System.IO.Path.Combine(targetInstallDir, "prereqs", WebView2BootstrapperFileName)
+                    : null;
+                string selfDir = !string.IsNullOrEmpty(selfExePath) ? System.IO.Path.GetDirectoryName(selfExePath) : null;
+                string siblingPath = !string.IsNullOrEmpty(selfDir)
+                    ? System.IO.Path.Combine(selfDir, WebView2BootstrapperFileName)
+                    : null;
+
+                if (!string.IsNullOrEmpty(bundledInInstall) && File.Exists(bundledInInstall))
+                {
+                    bootstrapperPath = bundledInInstall;
+                }
+                else if (!string.IsNullOrEmpty(siblingPath) && File.Exists(siblingPath))
+                {
+                    bootstrapperPath = siblingPath;
+                }
+                else
+                {
+                    string downloadedPath = System.IO.Path.Combine(tempRoot, WebView2BootstrapperFileName);
+                    if (onStatus != null)
+                    {
+                        onStatus(actionLabel, "正在从微软官方获取 Evergreen WebView2 引导程序...");
+                    }
+
+                    if (TryDownloadFile(WebView2BootstrapperUrl, downloadedPath, 30000))
+                    {
+                        bootstrapperPath = downloadedPath;
+                    }
+                }
+
+                if (string.IsNullOrEmpty(bootstrapperPath) || !File.Exists(bootstrapperPath))
+                {
+                    return false;
+                }
+
+                if (onStatus != null)
+                {
+                    onStatus(actionLabel, "正在静默部署 WebView2 运行时（需要联网下载组件）...");
+                }
+
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = bootstrapperPath,
+                    Arguments = "/silent /install",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = tempRoot
+                };
+
+                using (Process proc = Process.Start(psi))
+                {
+                    if (proc == null) return false;
+                    if (!proc.WaitForExit(300000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        return false;
+                    }
+                }
+
+                Version after = GetInstalledWebView2Version();
+                return IsWebView2VersionSufficient(after);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool TryDownloadFile(string url, string destinationPath, int timeoutMs)
+        {
+            try
+            {
+                try
+                {
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                }
+                catch
+                {
+                }
+
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.AllowAutoRedirect = true;
+                req.Timeout = timeoutMs;
+                req.ReadWriteTimeout = timeoutMs;
+                req.UserAgent = "WorkFunny-Setup/3.2";
+
+                using (WebResponse resp = req.GetResponse())
+                using (Stream inStream = resp.GetResponseStream())
+                {
+                    if (inStream == null) return false;
+                    using (FileStream outStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] buf = new byte[65536];
+                        int read;
+                        while ((read = inStream.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            outStream.Write(buf, 0, read);
+                        }
+                    }
+                }
+
+                FileInfo fi = new FileInfo(destinationPath);
+                return fi.Exists && fi.Length > 100000;
+            }
+            catch
+            {
+                return false;
             }
         }
 
@@ -1511,6 +1721,7 @@ namespace WorkFunny.SetupShell
                 };
                 psi.EnvironmentVariables["WF_PROGRESS_FILE"] = progFile;
 
+                int procExitCode;
                 using (Process proc = Process.Start(psi))
                 {
                     if (proc == null)
@@ -1524,12 +1735,24 @@ namespace WorkFunny.SetupShell
                     }
 
                     PollProgressFile(progFile);
-
-                    if (proc.ExitCode != 0)
-                    {
-                        throw new InvalidOperationException("安装过程返回异常状态 (" + proc.ExitCode + ")，请确认磁盘空间充足。");
-                    }
+                    procExitCode = proc.ExitCode;
                 }
+
+                if (procExitCode != 0)
+                {
+                    throw new InvalidOperationException("安装过程返回异常状态 (" + procExitCode + ")，请确认磁盘空间充足。");
+                }
+
+                // Auto-detect and install/upgrade Microsoft Edge WebView2 Runtime if missing or older than v126
+                Program.EnsureWebView2Runtime(selfPath, targetInstallDir, tempRoot, delegate(string stage, string sub)
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (_targetPercent < 96) _targetPercent = 96;
+                        _progressStageText.Text = stage;
+                        _progressSubText.Text = sub;
+                    }));
+                });
 
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
@@ -1538,7 +1761,7 @@ namespace WorkFunny.SetupShell
                     _progressPercentText.Text = "100%";
                     UpdateProgressBarWidth();
                     _progressStageText.Text = "组件配置已完成";
-                    _progressSubText.Text = "已完成 257.2 MB  /  共 257.2 MB";
+                    _progressSubText.Text = "已完成运行环境检测与主程序安装";
                 }));
 
                 Thread.Sleep(360);

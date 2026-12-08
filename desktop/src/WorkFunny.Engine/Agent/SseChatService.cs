@@ -1860,13 +1860,9 @@ public sealed class SseChatService : IDisposable
                         }
                     }
 
-                    _memoryExtractionWorker.TryEnqueue(new MemoryExtractionJob(
-                        sessionId,
-                        turnId,
-                        workspaceId,
-                        userPromptText,
-                        loopResult.FinalContent,
-                        DateTimeOffset.Now));
+                    // Option 1: Do NOT enqueue per-turn background LLM memory extraction after normal replies,
+                    // so users never incur hidden extra LLM calls or credit charges. Durable memories are
+                    // saved transparently via explicit main-model `save_memory` tool calls or manual UI management.
                     TriggerPeriodicDreamingConsolidation(workspaceId);
                 }
             }

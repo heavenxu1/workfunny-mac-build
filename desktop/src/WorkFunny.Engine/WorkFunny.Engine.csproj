@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="WorkFunny.Engine.Tests" />
+    <InternalsVisibleTo Include="WorkFunny.AgentEvals" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Version = "3.2.6",
+    [string]$Version = "3.2.8",
     [switch]$SkipUiBuild,
     [switch]$SkipPublish,
     [switch]$IncludeSymbols,
@@ -79,6 +79,30 @@ if (-not (Test-Path $IndexHtml)) {
 }
 if (-not (Test-Path $RgExe) -and -not (Test-Path $RgNativeExe)) {
     throw "Missing rg.exe in publish output: $RgExe"
+}
+
+# Bundle official Microsoft Edge WebView2 Evergreen Bootstrapper (~1.7 MB) into prereqs/
+# so SetupShell.exe can auto-install or upgrade legacy WebView2 Runtimes (< 126.0.0.0) without extra lookup.
+$PrereqCacheDir = Join-Path $DistRoot "cache"
+$CachedWebView2 = Join-Path $PrereqCacheDir "MicrosoftEdgeWebview2Setup.exe"
+$WebView2Url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+if (-not (Test-Path $CachedWebView2) -or (Get-Item $CachedWebView2).Length -lt 100000) {
+    New-Item -ItemType Directory -Force -Path $PrereqCacheDir | Out-Null
+    Write-Host "==> Caching official Microsoft Edge WebView2 Evergreen Bootstrapper..." -ForegroundColor Cyan
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $WebView2Url -OutFile $CachedWebView2 -UseBasicParsing -TimeoutSec 30
+    }
+    catch {
+        Write-Warning "Could not pre-cache MicrosoftEdgeWebview2Setup.exe ($($_.Exception.Message)); SetupShell will download on demand at install time."
+        Remove-Item -Force $CachedWebView2 -ErrorAction SilentlyContinue
+    }
+}
+if ((Test-Path $CachedWebView2) -and (Get-Item $CachedWebView2).Length -ge 100000) {
+    $PrereqDestDir = Join-Path $PublishDir "prereqs"
+    New-Item -ItemType Directory -Force -Path $PrereqDestDir | Out-Null
+    Copy-Item -Path $CachedWebView2 -Destination (Join-Path $PrereqDestDir "MicrosoftEdgeWebview2Setup.exe") -Force
+    Write-Host ("==> Bundled prereqs\MicrosoftEdgeWebview2Setup.exe ({0:N2} MB)" -f ((Get-Item $CachedWebView2).Length / 1MB)) -ForegroundColor Green
 }
 
 $ManifestPath = Join-Path $WwwRoot "ui-manifest.json"

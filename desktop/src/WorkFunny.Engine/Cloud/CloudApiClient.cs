@@ -382,9 +382,9 @@ public sealed class CloudApiClient
                     (double)m.OutputCreditsPer1k!.Value,
                     m.CachedInputRate is >= 0 ? (double)m.CachedInputRate.Value : 0.2,
                     m.CacheWriteRate is >= 0 ? (double)m.CacheWriteRate.Value : 1.25,
-                    m.DefaultMaxOutput is > 0 ? m.DefaultMaxOutput.Value : 4096,
+                    m.DefaultMaxOutput is > 0 ? m.DefaultMaxOutput.Value : 16384,
                     RoundUpToInteger: true)
-                : new ModelPricingProfile(mult, 0.5, 1.5, 0.2, 1.25, 4096, RoundUpToInteger: false);
+                : new ModelPricingProfile(mult, 0.5, 1.5, 0.2, 1.25, 16384, RoundUpToInteger: false);
         }
         _cachedMultipliers = map;
         _cachedPricingProfiles = pricingMap;
@@ -508,7 +508,7 @@ public sealed class CloudApiClient
                 options?.EpochId,
                 options?.ToolChoice,
                 stream: true,
-                maxTokens: options?.MaxTokens > 0 ? options.MaxTokens : 8192);
+                maxTokens: options?.MaxTokens > 0 ? options.MaxTokens : 16384);
 
             if (!string.IsNullOrWhiteSpace(options?.PromptCacheKey) &&
                 provider != CacheProviderKind.Anthropic)

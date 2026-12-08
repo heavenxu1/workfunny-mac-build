@@ -151,7 +151,7 @@ public partial class QuickAskWindow : Window
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsZoomControlEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
-            core.Settings.IsNonClientRegionSupportEnabled = true;
+            MainWindow.TryEnableNonClientRegionSupport(core.Settings, "quick-ask");
 
             core.WebMessageReceived += OnWebMessageReceived;
             core.NavigationStarting += OnNavigationStarting;

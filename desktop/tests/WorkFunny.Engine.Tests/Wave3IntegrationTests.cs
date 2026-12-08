@@ -1323,9 +1323,21 @@ public sealed class Wave3IntegrationTests : IDisposable
         var ws = chat.OpenWorkspace(wsDir);
         var rpc = new RpcDispatcher(store, cloudApi, chat, http, logger: new LocalDiagnosticLogger(Path.Combine(_tempDir, "logs")));
 
-        // 1. Live Fast-Tier memory extraction persists clean feedback_rule and rejects Chinese-adjacent secret
+        // 1a. Normal chat turns MUST NOT trigger hidden per-turn background LLM memory extraction (zero extra billing)
         var acc = chat.StartSend(new ChatSendRequest("s_p07", "glm-strong", "记住：财务报表金额一律保留两位小数", WorkspaceId: ws.Id, PermissionMode: PermissionModes.AutoExecute));
         await chat.GetActiveTurnTask(acc.SessionId)!;
+        await chat.MemoryExtractionWorker.WaitForIdleAsync(CancellationToken.None);
+
+        Assert.False(extractionModelCalled);
+
+        // 1b. Explicit MemoryExtractionWorker jobs still persist clean feedback_rule and reject Chinese-adjacent secrets
+        Assert.True(chat.MemoryExtractionWorker.TryEnqueue(new MemoryExtractionJob(
+            "s_p07",
+            "manual-extract-1",
+            ws.Id,
+            "记住：财务报表金额一律保留两位小数",
+            "好的，后续财务报表金额都会保留两位小数。",
+            DateTimeOffset.Now)));
         await chat.MemoryExtractionWorker.WaitForIdleAsync(CancellationToken.None);
 
         Assert.True(extractionModelCalled);

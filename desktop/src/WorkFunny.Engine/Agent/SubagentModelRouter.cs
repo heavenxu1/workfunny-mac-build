@@ -292,7 +292,8 @@ public sealed class SubagentModelRouter
         var catalog = await GetCatalogAsync(ct: ct).ConfigureAwait(false);
         var accessible = catalog
             .Where(m => m.Accessible && !string.IsNullOrWhiteSpace(m.Id))
-            .OrderBy(m => m.CreditMultiplier)
+            .OrderBy(ComputeEffectiveCostScore)
+            .ThenBy(GetFastTierPreferenceRank)
             .ThenBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -305,7 +306,7 @@ public sealed class SubagentModelRouter
         {
             ModelTiers.Fast => accessible[0],
             ModelTiers.Strong => accessible
-                .OrderByDescending(m => m.CreditMultiplier)
+                .OrderByDescending(ComputeEffectiveCostScore)
                 .ThenBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
                 .First(),
             ModelTiers.Balanced => SelectBalancedModel(accessible, parentModelId),
@@ -380,6 +381,44 @@ public sealed class SubagentModelRouter
             PresetName: preset?.Name);
     }
 
+    /// <summary>
+    /// Computes the effective per-1k unit cost score for tier ranking.
+    /// Uses real input/output credit rates when provided (since modern catalogs keep CreditMultiplier=1.0),
+    /// and falls back to CreditMultiplier for legacy catalogs.
+    /// </summary>
+    internal static decimal ComputeEffectiveCostScore(ModelInfoDto model)
+    {
+        var mult = model.CreditMultiplier > 0 ? model.CreditMultiplier : 1.0m;
+        if (model.InputCreditsPer1k is >= 0 && model.OutputCreditsPer1k is >= 0)
+        {
+            return (model.InputCreditsPer1k.Value + (model.OutputCreditsPer1k.Value * 2m)) * mult;
+        }
+
+        return mult;
+    }
+
+    private static int GetFastTierPreferenceRank(ModelInfoDto model)
+    {
+        var id = model.Id.ToLowerInvariant();
+        if (id.Contains("legal", StringComparison.Ordinal) ||
+            id.Contains("opus", StringComparison.Ordinal) ||
+            id.Contains("xhigh", StringComparison.Ordinal) ||
+            id.EndsWith("-high", StringComparison.Ordinal))
+        {
+            return 2;
+        }
+
+        if (id.Contains("flash", StringComparison.Ordinal) ||
+            id.Contains("mini", StringComparison.Ordinal) ||
+            id.Contains("haiku", StringComparison.Ordinal) ||
+            id.EndsWith("-low", StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        return 1;
+    }
+
     private static ModelInfoDto SelectBalancedModel(IReadOnlyList<ModelInfoDto> sortedAscending, string parentModelId)
     {
         if (sortedAscending.Count == 1)
@@ -388,9 +427,9 @@ public sealed class SubagentModelRouter
         }
 
         var count = sortedAscending.Count;
-        decimal medianMultiplier = count % 2 == 1
-            ? sortedAscending[count / 2].CreditMultiplier
-            : (sortedAscending[(count / 2) - 1].CreditMultiplier + sortedAscending[count / 2].CreditMultiplier) / 2m;
+        decimal medianCost = count % 2 == 1
+            ? ComputeEffectiveCostScore(sortedAscending[count / 2])
+            : (ComputeEffectiveCostScore(sortedAscending[(count / 2) - 1]) + ComputeEffectiveCostScore(sortedAscending[count / 2])) / 2m;
 
         var parentModel = sortedAscending.FirstOrDefault(m =>
             string.Equals(m.Id, parentModelId, StringComparison.OrdinalIgnoreCase));
@@ -400,7 +439,7 @@ public sealed class SubagentModelRouter
             {
                 Model = model,
                 Index = index,
-                Distance = Math.Abs(model.CreditMultiplier - medianMultiplier),
+                Distance = Math.Abs(ComputeEffectiveCostScore(model) - medianCost),
                 IsParent = parentModel is not null && string.Equals(model.Id, parentModel.Id, StringComparison.OrdinalIgnoreCase)
             })
             .OrderBy(x => x.Distance)

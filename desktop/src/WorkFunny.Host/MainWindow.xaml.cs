@@ -241,7 +241,7 @@ public partial class MainWindow : Window
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsZoomControlEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
-            core.Settings.IsNonClientRegionSupportEnabled = true;
+            TryEnableNonClientRegionSupport(core.Settings, "main");
 
             core.WebMessageReceived += OnWebMessageReceived;
             core.NavigationStarting += OnMainNavigationStarting;
@@ -329,10 +329,28 @@ public partial class MainWindow : Window
             Debug.WriteLine($"[MainWindow] WebView2 initialization failed: {ex}");
             LocalDiagnosticLogger.Default.Error("host.webview", "WebView2 initialization failed", ex);
             MessageBox.Show(
-                $"WebView2 初始化失败：{ex.Message}\n请确认系统已安装 Microsoft Edge WebView2 Runtime。",
+                $"WebView2 初始化失败：{ex.Message}\n请确认系统已安装最新版 Microsoft Edge WebView2 Runtime（可重新运行 WorkFunny 安装程序自动修复）。",
                 "WorkFunny",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
+        }
+    }
+
+    internal static void TryEnableNonClientRegionSupport(CoreWebView2Settings settings, string windowTag)
+    {
+        try
+        {
+            settings.IsNonClientRegionSupportEnabled = true;
+        }
+        catch (Exception ex) when (ex is InvalidCastException or NotSupportedException or COMException)
+        {
+            // Older Evergreen WebView2 Runtime (< 124) does not implement ICoreWebView2Settings9.
+            // Degrade gracefully instead of aborting WebView2 initialization.
+            Debug.WriteLine($"[WorkFunny.Host] Non-client region support unavailable on {windowTag} WebView2 runtime: {ex.Message}");
+            LocalDiagnosticLogger.Default.Warn(
+                "host.webview",
+                $"WebView2 runtime does not support ICoreWebView2Settings9 (IsNonClientRegionSupportEnabled) on {windowTag}; continuing with fallback.",
+                new { exceptionType = ex.GetType().Name, message = ex.Message });
         }
     }
 

@@ -3,9 +3,6 @@ name: Build macOS Desktop App
 on:
   push:
     branches: [ main, master ]
-    paths:
-      - 'desktop/**'
-      - '.github/workflows/build-macos.yml'
   workflow_dispatch:
     inputs:
       arch:
@@ -43,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ github.event.inputs.arch == 'both' && fromJson('["arm64", "x64"]') || (github.event.inputs.arch == 'x64' && fromJson('["x64"]') || fromJson('["arm64"]')) }}
+        arch: ${{ fromJson(inputs.arch == 'both' && '["arm64","x64"]' || inputs.arch == 'x64' && '["x64"]' || '["arm64"]') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

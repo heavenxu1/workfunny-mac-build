@@ -447,7 +447,7 @@ public sealed class EvalRunner : IDisposable
                 };
 
                 var ws = sseChatService.OpenWorkspace(context.WorkspaceDir);
-                _ = sseChatService.StartSend(new ChatSendRequest(
+                var accepted = sseChatService.StartSend(new ChatSendRequest(
                     SessionId: context.SessionId,
                     ModelId: effectiveModelId,
                     Content: evalCase.Prompt,
@@ -457,7 +457,12 @@ public sealed class EvalRunner : IDisposable
                     ExpertId: options.ExpertId,
                     WorkMode: options.WorkMode));
 
+                var activeTurnTask = sseChatService.GetActiveTurnTask(accepted.SessionId);
                 await turnDoneTcs.Task.WaitAsync(options.TurnTimeout, ct).ConfigureAwait(false);
+                if (activeTurnTask is not null)
+                {
+                    await activeTurnTask.WaitAsync(options.TurnTimeout, ct).ConfigureAwait(false);
+                }
             }
             else
             {

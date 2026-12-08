@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WorkFunny.Host</AssemblyName>
     <RootNamespace>WorkFunny.Host</RootNamespace>
-    <Version>3.2.6</Version>
+    <Version>3.2.8</Version>
     <Product>WorkFunny Desktop</Product>
     <Company>WorkFunny</Company>
     <Authors>WorkFunny</Authors>
@@ -39,6 +39,14 @@
   <ItemGroup>
     <ProjectReference Include="..\WorkFunny.Contracts\WorkFunny.Contracts.csproj" />
     <ProjectReference Include="..\WorkFunny.Engine\WorkFunny.Engine.csproj" />
+  </ItemGroup>
+
+  <!-- Copy app-icon.ico into output assets/ so TrayAndNotificationService always finds the branded tray icon on disk -->
+  <ItemGroup Condition="Exists('..\..\assets\app-icon.ico')">
+    <Content Include="..\..\assets\app-icon.ico">
+      <Link>assets\app-icon.ico</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <!-- Copy built Vue UI dist/ into output wwwroot/ when present -->
