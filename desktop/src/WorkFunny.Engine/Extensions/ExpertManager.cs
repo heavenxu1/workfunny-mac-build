@@ -14,12 +14,26 @@ public sealed class ExpertManager
     private static readonly Lazy<IReadOnlyList<ExpertSeedDto>> BuiltInSeeds = new(LoadEmbeddedSeeds);
     private readonly AppDatabase _db;
     private readonly SkillLoader? _skills;
+    private readonly CustomAgentLoader _customAgents;
 
-    public ExpertManager(AppDatabase db, SkillLoader? skills = null)
+    public ExpertManager(AppDatabase db, SkillLoader? skills = null, CustomAgentLoader? customAgents = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _skills = skills;
+        _customAgents = customAgents ?? new CustomAgentLoader();
     }
+
+    public IReadOnlyList<CustomAgentDto> ListCustomAgents(string? workspaceRoot = null)
+        => _customAgents.LoadAll(workspaceRoot);
+
+    public CustomAgentDto? ResolveCustomAgent(string? idOrName, string? workspaceRoot = null)
+        => _customAgents.Resolve(idOrName, workspaceRoot);
+
+    public CustomAgentDto SaveCustomAgent(CustomAgentSaveRequest request, string? activeWorkspaceRoot = null)
+        => _customAgents.Save(request, activeWorkspaceRoot);
+
+    public bool DeleteCustomAgent(CustomAgentDeleteRequest request, string? activeWorkspaceRoot = null)
+        => _customAgents.Delete(request.Id, request.Scope, request.WorkspaceRoot ?? activeWorkspaceRoot);
 
     public IReadOnlyList<ExpertDto> ListExperts() => _db.ListExperts();
 
@@ -143,6 +157,52 @@ public sealed class ExpertManager
             _skills.SaveSkill(req);
             installed.Add(req.Name.Trim());
         }
+    }
+
+    public static string ComposeCustomAgentSystemPrompt(CustomAgentDto agent)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(agent.SystemPrompt))
+        {
+            parts.Add(agent.SystemPrompt.Trim());
+        }
+        else if (!string.IsNullOrWhiteSpace(agent.Description))
+        {
+            parts.Add($"You are '{agent.Name}': {agent.Description.Trim()}");
+        }
+
+        if (agent.AllowedPaths is { Count: > 0 })
+        {
+            parts.Add($"[Agent Path Scope]\nYou are strictly restricted to these paths: {string.Join(", ", agent.AllowedPaths)}.");
+        }
+
+        if (agent.Bash is not null)
+        {
+            var bashNotes = new List<string>();
+            if (agent.Bash.Allow is { Count: > 0 })
+            {
+                bashNotes.Add($"allow=[{string.Join(", ", agent.Bash.Allow)}]");
+            }
+            if (agent.Bash.Ask is { Count: > 0 })
+            {
+                bashNotes.Add($"ask=[{string.Join(", ", agent.Bash.Ask)}]");
+            }
+            if (agent.Bash.Deny is { Count: > 0 })
+            {
+                bashNotes.Add($"deny=[{string.Join(", ", agent.Bash.Deny)}]");
+            }
+            if (!string.IsNullOrWhiteSpace(agent.Bash.DefaultAction))
+            {
+                bashNotes.Add($"defaultAction={agent.Bash.DefaultAction}");
+            }
+            if (bashNotes.Count > 0)
+            {
+                parts.Add($"[Agent Bash Policy]\n{string.Join("; ", bashNotes)}");
+            }
+        }
+
+        return string.Join("\n\n", parts);
     }
 
     private static IReadOnlyList<ExpertSeedDto> LoadEmbeddedSeeds()

@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { rpc } from '@/bridge/rpc'
 import type {
   CapabilityPackInfo,
+  CustomAgentDto,
+  CustomAgentSaveRequest,
   ExpertPreset,
   ExpertSeed,
   MarketplaceItem,
@@ -16,6 +18,7 @@ import { useAppStore } from './app'
 export const useExtensionsStore = defineStore('extensions', () => {
   const skills = ref<SkillItem[]>([])
   const experts = ref<ExpertPreset[]>([])
+  const customAgents = ref<CustomAgentDto[]>([])
   const expertSeeds = ref<ExpertSeed[]>([])
   const seedCategories = ref<string[]>([])
   const mcps = ref<McpServerConfig[]>([])
@@ -59,6 +62,35 @@ export const useExtensionsStore = defineStore('extensions', () => {
     }
   }
 
+  async function loadCustomAgents(workspaceRoot?: string): Promise<void> {
+    try {
+      const res = await rpc.call<CustomAgentDto[]>(
+        'ext.listCustomAgents',
+        workspaceRoot ? { workspaceRoot } : {},
+      )
+      customAgents.value = Array.isArray(res) ? res : []
+    } catch {
+      // ignore
+    }
+  }
+
+  async function saveCustomAgent(payload: CustomAgentSaveRequest): Promise<CustomAgentDto | null> {
+    const saved = await rpc.call<CustomAgentDto>('ext.saveCustomAgent', payload)
+    await loadCustomAgents(payload.workspaceRoot)
+    useAppStore().showToast(`子Agent「${saved?.name || payload.name}」已保存`)
+    return saved ?? null
+  }
+
+  async function deleteCustomAgent(id: string, scope: 'global' | 'workspace', workspaceRoot?: string): Promise<boolean> {
+    const res = await rpc.call<{ deleted?: boolean }>('ext.deleteCustomAgent', { id, scope, workspaceRoot })
+    await loadCustomAgents(workspaceRoot)
+    if (res?.deleted) {
+      useAppStore().showToast(`已删除子Agent「${id}」`)
+      return true
+    }
+    return false
+  }
+
   async function saveExpert(expert: Partial<ExpertPreset>): Promise<void> {
     await rpc.call('ext.saveExpert', expert)
     await loadExperts()
@@ -98,6 +130,8 @@ export const useExtensionsStore = defineStore('extensions', () => {
 
   function resolveExpertName(expertId: string | null | undefined): string | null {
     if (!expertId) return null
+    const agent = customAgents.value.find((a) => a.id === expertId)
+    if (agent?.name) return agent.name
     const custom = experts.value.find((e) => e.id === expertId)
     if (custom?.name) return custom.name
     const seed = expertSeeds.value.find((s) => s.id === expertId)
@@ -108,12 +142,13 @@ export const useExtensionsStore = defineStore('extensions', () => {
   let expertCatalogPromise: Promise<void> | null = null
 
   function ensureExpertCatalogLoaded(): Promise<void> {
-    if (experts.value.length > 0 && expertSeeds.value.length > 0) {
+    if (experts.value.length > 0 && expertSeeds.value.length > 0 && customAgents.value.length > 0) {
       return Promise.resolve()
     }
     if (!expertCatalogPromise) {
       expertCatalogPromise = Promise.allSettled([
         experts.value.length === 0 ? loadExperts() : Promise.resolve(),
+        loadCustomAgents(),
         expertSeeds.value.length === 0 ? loadExpertSeeds() : Promise.resolve(),
       ]).then(() => {
         expertCatalogPromise = null
@@ -253,12 +288,13 @@ export const useExtensionsStore = defineStore('extensions', () => {
   }
 
   async function refreshAll(): Promise<void> {
-    await Promise.allSettled([loadSkills(), loadExperts(), loadMcps(), loadMarketplace(), loadQuickCommands(), loadPlugins()])
+    await Promise.allSettled([loadSkills(), loadExperts(), loadCustomAgents(), loadMcps(), loadMarketplace(), loadQuickCommands(), loadPlugins()])
   }
 
   return {
     skills,
     experts,
+    customAgents,
     expertSeeds,
     seedCategories,
     mcps,
@@ -271,6 +307,9 @@ export const useExtensionsStore = defineStore('extensions', () => {
     saveSkill,
     deleteSkill,
     loadExperts,
+    loadCustomAgents,
+    saveCustomAgent,
+    deleteCustomAgent,
     saveExpert,
     deleteExpert,
     loadExpertSeeds,

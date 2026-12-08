@@ -336,6 +336,11 @@ public sealed class HostRpcRouter
                 return HandleRevealDiagnosticExport(request);
             }
 
+            if (string.Equals(request.Method, "fs.revealWorkspace", StringComparison.Ordinal))
+            {
+                return HandleRevealWorkspace(request);
+            }
+
             if (string.Equals(request.Method, "app.openExternal", StringComparison.Ordinal))
             {
                 return HandleOpenExternal(request);
@@ -527,6 +532,46 @@ public sealed class HostRpcRouter
         LaunchExplorerDirectory(logsDir);
         _logger.Info("op.host", "Opened local logs directory", new { logsDir });
         return RpcResponse.Success(request.Id, new { opened = true, path = logsDir });
+    }
+
+    private RpcResponse HandleRevealWorkspace(RpcRequest request)
+    {
+        if (!TryValidateParamsObject(request.Params, out var paramsObj, out var paramError))
+        {
+            return RpcResponse.Fail(request.Id, "INVALID_PARAMS", paramError ?? "Invalid parameters.");
+        }
+
+        if (!TryReadOptionalString(paramsObj, "workspaceId", out var workspaceId, out var propError) ||
+            string.IsNullOrWhiteSpace(workspaceId))
+        {
+            return RpcResponse.Fail(request.Id, "INVALID_PARAMS", propError ?? "workspaceId is required.");
+        }
+
+        var ws = _chatService.ListWorkspaces().FirstOrDefault(w => string.Equals(w.Id, workspaceId.Trim(), StringComparison.Ordinal));
+        if (ws is null)
+        {
+            return RpcResponse.Fail(request.Id, "NOT_FOUND", $"Workspace '{workspaceId}' not found.");
+        }
+
+        var resolved = _pathResolver.ResolveAndClassify(ws.Path, workspaceRoot: null);
+        if (resolved.IsUnresolvableReparsePoint ||
+            resolved.IsSymlinkOrJunction ||
+            string.IsNullOrWhiteSpace(resolved.CanonicalPath))
+        {
+            return RpcResponse.Fail(
+                request.Id,
+                "PERMISSION_DENIED",
+                resolved.ForbiddenReason ?? "Workspace path contains an unsafe symlink or junction.");
+        }
+
+        if (!Directory.Exists(resolved.CanonicalPath))
+        {
+            return RpcResponse.Fail(request.Id, "NOT_FOUND", $"Workspace directory not found: {resolved.CanonicalPath}");
+        }
+
+        LaunchExplorerDirectory(resolved.CanonicalPath);
+        _logger.Info("op.host", "Revealed workspace directory", new { workspaceId = ws.Id, path = resolved.CanonicalPath });
+        return RpcResponse.Success(request.Id, new { opened = true, path = resolved.CanonicalPath });
     }
 
     private RpcResponse HandleRevealDiagnosticExport(RpcRequest request)

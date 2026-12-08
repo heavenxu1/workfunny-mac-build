@@ -964,7 +964,8 @@ public sealed class AgentLoop
         IReadOnlySet<string>? disallowedToolNames = null,
         bool nonInteractive = false,
         CompactionAnchor? initialCompactionAnchor = null,
-        SessionToolActivationState? toolActivationState = null)
+        SessionToolActivationState? toolActivationState = null,
+        CustomAgentBashRulesDto? bashRules = null)
     {
         var persistTraces = persistToDb || !string.IsNullOrWhiteSpace(subagentId);
         var resolvedWorkMode = WorkModes.IsValid(workMode) ? workMode : WorkModes.Standard;
@@ -976,20 +977,86 @@ public sealed class AgentLoop
             ?? new SessionToolActivationState();
 
         IReadOnlyList<string>? enabledMcps = null;
+        var effectiveAllowedPaths = allowedPathPrefixes;
+        var effectiveAllowedTools = allowedToolNames;
+        var effectiveDisallowedTools = disallowedToolNames;
+        var effectivePermissionMode = permissionMode;
+        var effectiveBashRules = bashRules;
+
         if (_experts is not null && !string.IsNullOrWhiteSpace(expertId))
         {
-            var expert = _experts.GetExpert(expertId);
-            if (expert?.EnabledMcps is { Count: > 0 })
+            var customAgent = _experts.ResolveCustomAgent(expertId, workspaceRoot);
+            if (customAgent is not null)
             {
-                enabledMcps = expert.EnabledMcps;
+                if (customAgent.EnabledMcps is { Count: > 0 })
+                {
+                    enabledMcps = customAgent.EnabledMcps;
+                }
+
+                if (customAgent.AllowedPaths is { Count: > 0 })
+                {
+                    effectiveAllowedPaths = SubagentRunner.IntersectAllowedPaths(
+                        effectiveAllowedPaths,
+                        customAgent.AllowedPaths,
+                        workspaceRoot);
+                }
+
+                if (customAgent.AllowedTools is { Count: > 0 })
+                {
+                    var agentAllowed = new HashSet<string>(customAgent.AllowedTools, StringComparer.OrdinalIgnoreCase);
+                    effectiveAllowedTools = effectiveAllowedTools is not null
+                        ? new HashSet<string>(effectiveAllowedTools.Where(t => agentAllowed.Contains(t)), StringComparer.OrdinalIgnoreCase)
+                        : agentAllowed;
+                }
+
+                if (customAgent.DisallowedTools is { Count: > 0 })
+                {
+                    var mergedDisallowed = effectiveDisallowedTools is not null
+                        ? new HashSet<string>(effectiveDisallowedTools, StringComparer.OrdinalIgnoreCase)
+                        : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var d in customAgent.DisallowedTools)
+                    {
+                        if (!string.IsNullOrWhiteSpace(d))
+                        {
+                            mergedDisallowed.Add(d);
+                        }
+                    }
+                    effectiveDisallowedTools = mergedDisallowed;
+                }
+
+                if (string.Equals(customAgent.WorkspaceScope, "readonly", StringComparison.OrdinalIgnoreCase))
+                {
+                    effectivePermissionMode = PermissionGuard.MinPrivilege(effectivePermissionMode, PermissionModes.ReadOnly);
+                }
+
+                if (customAgent.MaxSteps is > 0)
+                {
+                    effectiveMaxSteps = Math.Min(effectiveMaxSteps, customAgent.MaxSteps.Value);
+                    if (budgetTracker is null && subagentBudgetSlice is null)
+                    {
+                        effectiveBudget = new TurnBudgetTracker(effectiveMaxSteps);
+                    }
+                }
+
+                effectiveBashRules ??= customAgent.Bash;
+            }
+            else
+            {
+                var expert = _experts.GetExpert(expertId);
+                if (expert?.EnabledMcps is { Count: > 0 })
+                {
+                    enabledMcps = expert.EnabledMcps;
+                }
             }
         }
+
+        permissionMode = effectivePermissionMode;
 
         // Zone A: Build frozen tool registry once per turn; only strictly monotonic tail-append via tool_search is allowed.
         var (tools, isDeferredMcpMode) = await BuildFrozenToolRegistryAsync(
             workspaceRoot,
-            allowedToolNames,
-            disallowedToolNames,
+            effectiveAllowedTools,
+            effectiveDisallowedTools,
             allowSubagents,
             enabledMcps,
             activeToolActivation,
@@ -1099,9 +1166,10 @@ public sealed class AgentLoop
             BudgetTracker = effectiveBudget,
             SubagentBudgetSlice = subagentBudgetSlice,
             SecurityContext = turnSecurity,
-            AllowedPathPrefixes = allowedPathPrefixes,
-            AllowedToolNames = allowedToolNames,
-            DisallowedToolNames = disallowedToolNames,
+            AllowedPathPrefixes = effectiveAllowedPaths,
+            AllowedToolNames = effectiveAllowedTools,
+            DisallowedToolNames = effectiveDisallowedTools,
+            BashRules = effectiveBashRules,
             AllowSubagents = allowSubagents,
             NonInteractive = nonInteractive,
             ToolActivationState = activeToolActivation,
@@ -4246,7 +4314,9 @@ public sealed class AgentLoop
                     allowedPaths: allowedPaths,
                     disallowedTools: disallowed,
                     outputJsonSchema: outputJsonSchema,
-                    securityContext: turnState.SecurityContext).ConfigureAwait(false);
+                    securityContext: turnState.SecurityContext,
+                    parentAllowedPaths: turnState.AllowedPathPrefixes,
+                    parentBashRules: turnState.BashRules).ConfigureAwait(false);
                 if (subResult.UsageSummary is not null)
                 {
                     turnState.AddSubagentUsage(subResult.UsageSummary);
@@ -4892,7 +4962,42 @@ public sealed class AgentLoop
                     Reason: scopeDenialReason,
                     CanPersistRule: false);
             }
-            return _permissionPolicy.EvaluateCommand(cmd, permissionMode, workspaceRoot, turnState.SecurityContext, sessionId: sessionId);
+
+            var bashEval = BashRuleEvaluator.Evaluate(cmd, turnState.BashRules);
+            if (bashEval.Decision == BashRuleDecision.Deny)
+            {
+                return new PermissionEvaluationResult(
+                    PermissionDecision.Denied,
+                    RiskLevel: "high",
+                    Reason: bashEval.Reason ?? "Command blocked by agent bash rules.",
+                    CanPersistRule: false);
+            }
+
+            var policyEval = _permissionPolicy.EvaluateCommand(cmd, permissionMode, workspaceRoot, turnState.SecurityContext, sessionId: sessionId);
+            if (policyEval.Decision == PermissionDecision.Denied)
+            {
+                return policyEval;
+            }
+
+            if (bashEval.Decision == BashRuleDecision.Ask)
+            {
+                return new PermissionEvaluationResult(
+                    PermissionDecision.NeedsConfirmation,
+                    RiskLevel: policyEval.RiskLevel,
+                    Reason: bashEval.Reason ?? "Agent bash rules require confirmation for this command.",
+                    CanPersistRule: false);
+            }
+
+            if (bashEval.Decision == BashRuleDecision.Allow && policyEval.Decision == PermissionDecision.NeedsConfirmation)
+            {
+                return new PermissionEvaluationResult(
+                    PermissionDecision.Allowed,
+                    RiskLevel: policyEval.RiskLevel,
+                    Reason: "Allowed by agent bash.allow rule.",
+                    CanPersistRule: false);
+            }
+
+            return policyEval;
         }
 
         if (toolName == "stop_background_command")
@@ -5515,6 +5620,7 @@ public sealed class AgentLoop
         public IReadOnlyList<string>? AllowedPathPrefixes { get; init; }
         public IReadOnlySet<string>? AllowedToolNames { get; init; }
         public IReadOnlySet<string>? DisallowedToolNames { get; init; }
+        public CustomAgentBashRulesDto? BashRules { get; init; }
         public bool AllowSubagents { get; init; } = true;
         public bool NonInteractive { get; init; }
         public SessionToolActivationState ToolActivationState { get; init; } = new();

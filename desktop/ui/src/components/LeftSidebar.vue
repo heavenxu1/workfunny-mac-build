@@ -11,7 +11,9 @@ import {
   LogIn,
   MessageSquare,
   MessageSquarePlus,
+  MoreHorizontal,
   Pencil,
+  Pin,
   Plug,
   Plus,
   Search,
@@ -45,13 +47,55 @@ const filteredSessions = computed(() => {
   return chatStore.sessions.filter((s) => s.title.toLowerCase().includes(q))
 })
 
-const sessionGroups = computed(() =>
-  groupSessionsByWorkspace(
+const PINNED_WORKSPACES_KEY = 'wf.pinnedWorkspaces'
+
+function loadPinnedWorkspaceIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PINNED_WORKSPACES_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === 'string')) : new Set()
+  } catch {
+    return new Set()
+  }
+}
+
+const pinnedWorkspaceIds = ref<Set<string>>(loadPinnedWorkspaceIds())
+
+function isWorkspacePinned(workspaceId: string | null | undefined): boolean {
+  return Boolean(workspaceId && pinnedWorkspaceIds.value.has(workspaceId))
+}
+
+function togglePinWorkspace(workspaceId: string): void {
+  const next = new Set(pinnedWorkspaceIds.value)
+  if (next.has(workspaceId)) {
+    next.delete(workspaceId)
+    appStore.showToast('已取消置顶项目')
+  } else {
+    next.add(workspaceId)
+    appStore.showToast('已置顶项目')
+  }
+  pinnedWorkspaceIds.value = next
+  try {
+    localStorage.setItem(PINNED_WORKSPACES_KEY, JSON.stringify([...next]))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const sessionGroups = computed(() => {
+  const groups = groupSessionsByWorkspace(
     filteredSessions.value,
     workspaceStore.workspaces,
     workspaceStore.activeWorkspace?.id ?? null,
-  ).filter((g) => (sessionSearchQuery.value.trim() ? g.sessions.length > 0 : true)),
-)
+  ).filter((g) => (sessionSearchQuery.value.trim() ? g.sessions.length > 0 : true))
+
+  return [...groups].sort((a, b) => {
+    const aPinned = !a.isTemporary && isWorkspacePinned(a.workspaceId) ? 1 : 0
+    const bPinned = !b.isTemporary && isWorkspacePinned(b.workspaceId) ? 1 : 0
+    return bPinned - aPinned
+  })
+})
 
 function vtSessionName(id: string): string {
   return `wf-sess-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
@@ -217,6 +261,92 @@ function onSessionContextMenu(e: MouseEvent, session: ChatSession): void {
     },
   ])
 }
+
+async function copyProjectName(label: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(label)
+    appStore.showToast(`已复制项目名称「${label}」`)
+  } catch {
+    appStore.showToast('复制失败，请手动复制')
+  }
+}
+
+async function openProjectSettings(group: SessionGroup): Promise<void> {
+  if (group.workspaceId && group.workspaceId !== workspaceStore.activeWorkspace?.id) {
+    await workspaceStore.switchWorkspace(group.workspaceId)
+  }
+  appStore.settingsModalOpen = true
+}
+
+async function confirmDeleteProject(group: SessionGroup): Promise<void> {
+  const wsId = group.workspaceId
+  if (!wsId) return
+  const ok = await appStore.confirmDialog({
+    title: '移除项目',
+    message: `确定从项目列表中移除「${group.label}」吗？磁盘上的本地文件夹不会被删除。`,
+    confirmText: '移除项目',
+    danger: true,
+  })
+  if (!ok) return
+  const deleted = await workspaceStore.deleteWorkspace(wsId)
+  if (deleted) {
+    if (pinnedWorkspaceIds.value.has(wsId)) {
+      const next = new Set(pinnedWorkspaceIds.value)
+      next.delete(wsId)
+      pinnedWorkspaceIds.value = next
+    }
+    await chatStore.loadSessions()
+    appStore.showToast(`已移除项目「${group.label}」`)
+  }
+}
+
+function openGroupContextMenuAt(x: number, y: number, group: SessionGroup): void {
+  if (group.isTemporary || !group.workspaceId) return
+  const wsId = group.workspaceId
+  const pinned = isWorkspacePinned(wsId)
+  appStore.openContextMenu(x, y, [
+    {
+      id: 'pin-project',
+      label: pinned ? '取消置顶项目' : '置顶项目',
+      action: () => togglePinWorkspace(wsId),
+    },
+    {
+      id: 'copy-project-name',
+      label: '复制项目名称',
+      action: () => void copyProjectName(group.label),
+    },
+    {
+      id: 'project-settings',
+      label: '项目设置',
+      action: () => void openProjectSettings(group),
+    },
+    {
+      id: 'reveal-project',
+      label: '在文件资源管理器中显示',
+      action: () => void workspaceStore.revealWorkspace(wsId),
+    },
+    {
+      id: 'delete-project',
+      label: '移除项目…',
+      danger: true,
+      action: () => void confirmDeleteProject(group),
+    },
+  ])
+}
+
+function onGroupContextMenu(e: MouseEvent, group: SessionGroup): void {
+  if (group.isTemporary || !group.workspaceId) return
+  e.preventDefault()
+  e.stopPropagation()
+  openGroupContextMenuAt(e.clientX, e.clientY, group)
+}
+
+function openGroupMoreMenu(e: MouseEvent, group: SessionGroup): void {
+  if (group.isTemporary || !group.workspaceId) return
+  e.stopPropagation()
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  openGroupContextMenuAt(rect.right + 4, rect.bottom + 2, group)
+}
 </script>
 
 <template>
@@ -277,7 +407,7 @@ function onSessionContextMenu(e: MouseEvent, session: ChatSession): void {
         class="session-group"
         :class="{ temp: group.isTemporary, active: group.isActiveWorkspace }"
       >
-        <div class="group-header-row">
+        <div class="group-header-row" @contextmenu="onGroupContextMenu($event, group)">
           <button
             type="button"
             class="group-toggle"
@@ -294,7 +424,17 @@ function onSessionContextMenu(e: MouseEvent, session: ChatSession): void {
             <FolderOpen v-else-if="group.isActiveWorkspace" :size="14" class="group-icon active" />
             <Folder v-else :size="14" class="group-icon" />
             <span class="group-name">{{ group.label }}</span>
+            <Pin v-if="!group.isTemporary && isWorkspacePinned(group.workspaceId)" :size="11" class="group-pin-icon" title="已置顶" />
             <span class="group-count">{{ group.sessions.length }}</span>
+          </button>
+          <button
+            v-if="!group.isTemporary && group.workspaceId"
+            type="button"
+            class="group-add-btn"
+            title="项目操作菜单"
+            @click.stop="openGroupMoreMenu($event, group)"
+          >
+            <MoreHorizontal :size="13" />
           </button>
           <button
             type="button"
@@ -788,6 +928,12 @@ function onSessionContextMenu(e: MouseEvent, session: ChatSession): void {
 .group-add-btn:hover {
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.group-pin-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+  opacity: 0.85;
 }
 
 .group-accordion {

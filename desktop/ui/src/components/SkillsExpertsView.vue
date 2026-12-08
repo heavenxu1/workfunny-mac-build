@@ -5,13 +5,15 @@ import ExpertAvatar from './ExpertAvatar.vue'
 import { useAppStore } from '@/stores/app'
 import { useChatStore } from '@/stores/chat'
 import { useExtensionsStore } from '@/stores/extensions'
-import type { ExpertPreset, ExpertSeed, SkillItem } from '@/bridge/types'
+import { useWorkspaceStore } from '@/stores/workspace'
+import type { CustomAgentDto, ExpertPreset, ExpertSeed, SkillItem } from '@/bridge/types'
 
 const appStore = useAppStore()
 const chatStore = useChatStore()
 const extStore = useExtensionsStore()
+const workspaceStore = useWorkspaceStore()
 
-const activeTab = ref<'skills' | 'experts' | 'seed-library'>('seed-library')
+const activeTab = ref<'skills' | 'experts' | 'custom-agents' | 'seed-library'>('seed-library')
 const selectedSeedCategory = ref<string>('all')
 const seedSearchQuery = ref('')
 
@@ -27,9 +29,135 @@ const expertForm = ref<Partial<ExpertPreset>>({
   defaultModel: 'glm-5.3-high',
 })
 
+const customAgentModalOpen = ref(false)
+const customAgentEditingId = ref<string | null>(null)
+const customAgentForm = ref({
+  id: '',
+  name: '',
+  description: '',
+  systemPrompt: '',
+  scope: 'workspace' as 'global' | 'workspace',
+  workspaceScope: 'readonly' as 'readonly' | 'write',
+  modelTier: 'inherit',
+  maxSteps: 15,
+  allowedPathsText: '',
+  allowedToolsText: '',
+  disallowedToolsText: '',
+  bashAllowText: '',
+  bashDenyText: '',
+  bashAskText: '',
+})
+
+function splitCommaOrLines(raw: string): string[] | undefined {
+  const items = raw
+    .split(/[\r\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return items.length > 0 ? items : undefined
+}
+
+function openNewCustomAgent(): void {
+  customAgentEditingId.value = null
+  customAgentForm.value = {
+    id: '',
+    name: '',
+    description: '',
+    systemPrompt: '',
+    scope: workspaceStore.activeWorkspace ? 'workspace' : 'global',
+    workspaceScope: 'readonly',
+    modelTier: 'inherit',
+    maxSteps: 15,
+    allowedPathsText: '',
+    allowedToolsText: '',
+    disallowedToolsText: '',
+    bashAllowText: '',
+    bashDenyText: '',
+    bashAskText: '',
+  }
+  customAgentModalOpen.value = true
+}
+
+function openEditCustomAgent(agent: CustomAgentDto): void {
+  customAgentEditingId.value = agent.id
+  customAgentForm.value = {
+    id: agent.id,
+    name: agent.name,
+    description: agent.description || '',
+    systemPrompt: agent.systemPrompt || '',
+    scope: agent.source === 'workspace' ? 'workspace' : 'global',
+    workspaceScope: agent.workspaceScope === 'write' ? 'write' : 'readonly',
+    modelTier: agent.modelTier || 'inherit',
+    maxSteps: agent.maxSteps ?? 15,
+    allowedPathsText: (agent.allowedPaths ?? []).join(', '),
+    allowedToolsText: (agent.allowedTools ?? []).join(', '),
+    disallowedToolsText: (agent.disallowedTools ?? []).join(', '),
+    bashAllowText: (agent.bash?.allow ?? []).join(', '),
+    bashDenyText: (agent.bash?.deny ?? []).join(', '),
+    bashAskText: (agent.bash?.ask ?? []).join(', '),
+  }
+  customAgentModalOpen.value = true
+}
+
+async function submitCustomAgent(): Promise<void> {
+  const id = customAgentForm.value.id.trim()
+  const name = customAgentForm.value.name.trim() || id
+  if (!id) {
+    appStore.showToast('请填写子Agent ID（例如 docs-auditor）')
+    return
+  }
+
+  const allow = splitCommaOrLines(customAgentForm.value.bashAllowText)
+  const deny = splitCommaOrLines(customAgentForm.value.bashDenyText)
+  const ask = splitCommaOrLines(customAgentForm.value.bashAskText)
+  const bash = allow || deny || ask ? { allow, deny, ask } : null
+
+  try {
+    await extStore.saveCustomAgent({
+      id,
+      name,
+      description: customAgentForm.value.description.trim(),
+      systemPrompt: customAgentForm.value.systemPrompt.trim(),
+      scope: customAgentForm.value.scope,
+      workspaceRoot: workspaceStore.activeWorkspace?.path,
+      workspaceScope: customAgentForm.value.workspaceScope,
+      modelTier: customAgentForm.value.modelTier,
+      maxSteps: customAgentForm.value.maxSteps > 0 ? customAgentForm.value.maxSteps : 15,
+      allowedPaths: splitCommaOrLines(customAgentForm.value.allowedPathsText),
+      allowedTools: splitCommaOrLines(customAgentForm.value.allowedToolsText),
+      disallowedTools: splitCommaOrLines(customAgentForm.value.disallowedToolsText),
+      bash,
+    })
+    customAgentModalOpen.value = false
+  } catch (err) {
+    appStore.showToast(`保存失败：${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+async function startChatWithCustomAgent(agent: CustomAgentDto): Promise<void> {
+  await chatStore.createSession(`${agent.name} · 对话`, agent.id, { expertName: agent.name })
+  appStore.activeView = 'chat'
+}
+
+async function confirmDeleteCustomAgent(agent: CustomAgentDto): Promise<void> {
+  const ok = await appStore.confirmDialog({
+    title: '删除子Agent',
+    message: `确定删除子Agent「${agent.name}」(${agent.id}.json) 吗？`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (ok) {
+    await extStore.deleteCustomAgent(
+      agent.id,
+      agent.source === 'workspace' ? 'workspace' : 'global',
+      workspaceStore.activeWorkspace?.path,
+    )
+  }
+}
+
 onMounted(() => {
   void extStore.loadSkills()
   void extStore.loadExperts()
+  void extStore.loadCustomAgents(workspaceStore.activeWorkspace?.path)
   void extStore.loadExpertSeeds()
 })
 
@@ -154,6 +282,9 @@ async function confirmDeleteExpert(exp: ExpertPreset): Promise<void> {
           <button type="button" class="seg-btn" :class="{ active: activeTab === 'experts' }" @click="activeTab = 'experts'">
             我的专家 ({{ extStore.experts.length }})
           </button>
+          <button type="button" class="seg-btn" :class="{ active: activeTab === 'custom-agents' }" @click="activeTab = 'custom-agents'">
+            子Agent / 权限 ({{ extStore.customAgents.length }})
+          </button>
           <button type="button" class="seg-btn" :class="{ active: activeTab === 'skills' }" @click="activeTab = 'skills'">
             技能 ({{ extStore.skills.length }})
           </button>
@@ -161,6 +292,10 @@ async function confirmDeleteExpert(exp: ExpertPreset): Promise<void> {
         <button v-if="activeTab === 'skills'" type="button" class="primary-btn" @click="openNewSkill">
           <Plus :size="15" />
           <span>新建技能</span>
+        </button>
+        <button v-else-if="activeTab === 'custom-agents'" type="button" class="primary-btn" @click="openNewCustomAgent">
+          <Plus :size="15" />
+          <span>新建子Agent</span>
         </button>
         <button v-else type="button" class="primary-btn" @click="openNewExpert">
           <Plus :size="15" />
@@ -247,6 +382,44 @@ async function confirmDeleteExpert(exp: ExpertPreset): Promise<void> {
       <div v-if="extStore.skills.length === 0" class="empty-box">暂无已安装技能，点击右上角「新建技能」或前往市场安装。</div>
     </div>
 
+    <div v-else-if="activeTab === 'custom-agents'" class="card-grid">
+      <div v-for="agent in extStore.customAgents" :key="`${agent.source}:${agent.id}`" class="item-card">
+        <div>
+          <div class="seed-cat-tag">
+            {{ agent.source === 'workspace' ? '工作区 .workfunny/agents' : '全局子Agent' }}
+            · {{ agent.workspaceScope === 'write' ? '可写' : '只读' }}
+          </div>
+          <div class="card-top">
+            <ExpertAvatar :id="agent.id" :name="agent.name" :size="40" />
+            <div class="card-title-wrap">
+              <div class="card-title">{{ agent.name }} <span class="agent-id-sub">@{{ agent.id }}</span></div>
+              <div class="card-desc">{{ agent.description || '无描述' }}</div>
+              <div v-if="agent.allowedPaths?.length" class="agent-meta-line">目录限制: {{ agent.allowedPaths.join(', ') }}</div>
+              <div v-if="agent.bash?.allow?.length || agent.bash?.deny?.length" class="agent-meta-line">
+                Bash: {{ agent.bash?.allow?.length ? `允许[${agent.bash.allow.join(', ')}]` : '' }}
+                {{ agent.bash?.deny?.length ? `禁止[${agent.bash.deny.join(', ')}]` : '' }}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card-actions">
+          <button type="button" class="accent-btn" @click="startChatWithCustomAgent(agent)">
+            <MessageSquarePlus :size="13" />
+            <span>设为对话专家</span>
+          </button>
+          <button type="button" class="ghost-btn" @click="openEditCustomAgent(agent)">
+            <Pencil :size="13" />
+          </button>
+          <button type="button" class="ghost-btn danger" title="删除子Agent" @click="confirmDeleteCustomAgent(agent)">
+            <Trash2 :size="13" />
+          </button>
+        </div>
+      </div>
+      <div v-if="extStore.customAgents.length === 0" class="empty-box">
+        暂无 JSON 子Agent，点击右上角「新建子Agent」或在工作区 `.workfunny/agents/*.json` 中定义。
+      </div>
+    </div>
+
     <div v-else class="card-grid">
       <div v-for="exp in extStore.experts" :key="exp.id" class="item-card">
         <div class="card-top">
@@ -315,6 +488,97 @@ async function confirmDeleteExpert(exp: ExpertPreset): Promise<void> {
           <div class="modal-foot">
             <button type="button" class="ghost-btn" @click="expertModalOpen = false">取消</button>
             <button type="button" class="primary-btn" @click="submitExpert">保存专家</button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- Custom Subagent (JSON) Editor Modal -->
+    <Transition name="spring-pop">
+      <div v-if="customAgentModalOpen" class="modal-backdrop" @click.self="customAgentModalOpen = false">
+        <div class="modal-card modal-card-wide liquid-glass">
+          <div class="modal-head">
+            <h3>{{ customAgentEditingId ? '编辑子Agent / 权限专家' : '新建子Agent / 权限专家' }}</h3>
+            <button type="button" class="icon-close" @click="customAgentModalOpen = false"><X :size="16" /></button>
+          </div>
+          <div class="form-body">
+            <div class="form-row-2">
+              <div>
+                <label>子Agent ID（文件名）</label>
+                <input v-model="customAgentForm.id" type="text" :disabled="Boolean(customAgentEditingId)" placeholder="例如 docs-auditor" />
+              </div>
+              <div>
+                <label>保存位置</label>
+                <select v-model="customAgentForm.scope" :disabled="Boolean(customAgentEditingId)">
+                  <option value="workspace" :disabled="!workspaceStore.activeWorkspace">当前工作区 (.workfunny/agents/)</option>
+                  <option value="global">全局配置 (所有项目可用)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div>
+                <label>显示名称</label>
+                <input v-model="customAgentForm.name" type="text" placeholder="例如 文档审查专员" />
+              </div>
+              <div>
+                <label>简介</label>
+                <input v-model="customAgentForm.description" type="text" placeholder="主控调度和 @ 列表展示用" />
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div>
+                <label>读写范围</label>
+                <select v-model="customAgentForm.workspaceScope">
+                  <option value="readonly">只读 (readonly)</option>
+                  <option value="write">可写 (write)</option>
+                </select>
+              </div>
+              <div>
+                <label>模型档位</label>
+                <select v-model="customAgentForm.modelTier">
+                  <option value="inherit">继承主对话 (inherit)</option>
+                  <option value="fast">快速 (fast)</option>
+                  <option value="balanced">均衡 (balanced)</option>
+                  <option value="strong">强力 (strong)</option>
+                </select>
+              </div>
+              <div>
+                <label>最大步数</label>
+                <input v-model.number="customAgentForm.maxSteps" type="number" min="1" max="60" />
+              </div>
+            </div>
+            <label>限定目录 allowedPaths（逗号或换行分隔，留空不限制）</label>
+            <input v-model="customAgentForm.allowedPathsText" type="text" placeholder="例如 docs/, src/api/" />
+            <div class="form-row-2">
+              <div>
+                <label>工具白名单 allowedTools（留空不限）</label>
+                <input v-model="customAgentForm.allowedToolsText" type="text" placeholder="例如 read_file, list_dir, rg_search, run_command" />
+              </div>
+              <div>
+                <label>工具黑名单 disallowedTools</label>
+                <input v-model="customAgentForm.disallowedToolsText" type="text" placeholder="例如 write_file, edit_file" />
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div>
+                <label>Bash 允许命令 (allow)</label>
+                <input v-model="customAgentForm.bashAllowText" type="text" placeholder="例如 git status, git diff*" />
+              </div>
+              <div>
+                <label>Bash 禁止命令 (deny)</label>
+                <input v-model="customAgentForm.bashDenyText" type="text" placeholder="例如 Remove-Item*, curl*" />
+              </div>
+              <div>
+                <label>Bash 需确认命令 (ask)</label>
+                <input v-model="customAgentForm.bashAskText" type="text" placeholder="例如 git push*" />
+              </div>
+            </div>
+            <label>System Prompt</label>
+            <textarea v-model="customAgentForm.systemPrompt" rows="4" placeholder="设定该子Agent的职责、规范与输出要求…" />
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="ghost-btn" @click="customAgentModalOpen = false">取消</button>
+            <button type="button" class="primary-btn" @click="submitCustomAgent">保存子Agent</button>
           </div>
         </div>
       </div>
@@ -638,5 +902,53 @@ async function confirmDeleteExpert(exp: ExpertPreset): Promise<void> {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+.modal-card-wide {
+  width: min(680px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-row-2 > div,
+.form-row-3 > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-body select {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.agent-id-sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.agent-meta-line {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  word-break: break-all;
 }
 </style>

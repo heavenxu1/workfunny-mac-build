@@ -444,6 +444,52 @@ export interface ExpertPreset {
   createdAt?: string
 }
 
+export interface CustomAgentBashRules {
+  allow?: string[]
+  deny?: string[]
+  ask?: string[]
+  defaultAction?: 'allow' | 'ask' | 'deny'
+}
+
+export interface CustomAgentDto {
+  id: string
+  name: string
+  description: string
+  systemPrompt: string
+  source: 'workspace' | 'global' | string
+  filePath: string
+  model?: string
+  modelTier?: string
+  workspaceScope?: string
+  maxSteps?: number
+  allowedPaths?: string[]
+  allowedTools?: string[]
+  disallowedTools?: string[]
+  enabledSkills?: string[]
+  enabledMcps?: string[]
+  bash?: CustomAgentBashRules
+  supportsOutputSchema?: boolean
+}
+
+export interface CustomAgentSaveRequest {
+  id: string
+  name: string
+  description: string
+  systemPrompt: string
+  scope: 'global' | 'workspace'
+  workspaceRoot?: string
+  model?: string
+  modelTier?: string
+  workspaceScope?: 'readonly' | 'write' | ''
+  maxSteps?: number | null
+  allowedPaths?: string[]
+  allowedTools?: string[]
+  disallowedTools?: string[]
+  enabledSkills?: string[]
+  enabledMcps?: string[]
+  bash?: CustomAgentBashRules | null
+}
+
 export interface McpServerConfig {
   name: string
   transport?: 'stdio' | 'sse' | 'http'

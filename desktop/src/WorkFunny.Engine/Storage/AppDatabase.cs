@@ -177,6 +177,23 @@ public sealed class AppDatabase : IMcpToolCatalogStore, IKnowledgeChunkStore, IM
         return GetWorkspace(workspaceId)!;
     }
 
+    public bool DeleteWorkspace(string workspaceId)
+    {
+        if (string.IsNullOrWhiteSpace(workspaceId))
+        {
+            return false;
+        }
+
+        lock (_writeLock)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM workspaces WHERE id = $id;";
+            cmd.Parameters.AddWithValue("$id", workspaceId.Trim());
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
     public ChatSessionDto CreateSession(string? title, string? modelId, string? workspaceId = null, string? expertId = null, string? workMode = null, string sessionKind = "chat", string? automationRunId = null)
     {
         var id = Guid.NewGuid().ToString("N");

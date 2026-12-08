@@ -809,6 +809,7 @@ async function toggleExpertMenu(): Promise<void> {
   expertMenuOpen.value = next
   if (next) {
     if (extStore.experts.length === 0) void extStore.loadExperts()
+    void extStore.loadCustomAgents()
     if (extStore.expertSeeds.length === 0) void extStore.loadExpertSeeds()
   }
 }
@@ -823,6 +824,15 @@ async function toggleSkillMenu(): Promise<void> {
 }
 
 const allComposerExperts = computed(() => [
+  ...extStore.customAgents.map((a) => ({
+    id: a.id,
+    name: a.name,
+    category: a.source === 'workspace' ? '工作区子Agent' : '全局子Agent',
+    desc: [
+      a.description || '',
+      a.allowedPaths?.length ? `目录: ${a.allowedPaths.join(', ')}` : '',
+    ].filter(Boolean).join(' · '),
+  })),
   ...extStore.experts.map((e) => ({ id: e.id, name: e.name, category: '自定义专家', desc: e.description || '' })),
   ...extStore.expertSeeds.map((s) => ({ id: s.id, name: s.name, category: s.category, desc: s.description })),
 ])
@@ -2110,6 +2120,18 @@ watch(
                   </button>
                   <div v-if="filteredComposerExperts.length === 0" class="dropdown-empty">未找到匹配专家</div>
                 </div>
+                <div class="ws-divider" />
+                <button
+                  type="button"
+                  class="perm-option"
+                  @click="
+                    expertMenuOpen = false;
+                    appStore.activeView = 'skills'
+                  "
+                >
+                  <span class="perm-title">+ 新建 / 管理专家与子Agent…</span>
+                  <span class="perm-desc">自定义人设、限定目录与 Bash 命令权限</span>
+                </button>
               </div>
             </Transition>
           </div>

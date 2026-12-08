@@ -71,7 +71,9 @@ public sealed class SubagentRunner
         IReadOnlyList<string>? allowedPaths = null,
         IReadOnlyList<string>? disallowedTools = null,
         string? outputJsonSchema = null,
-        TurnSecurityContext? securityContext = null)
+        TurnSecurityContext? securityContext = null,
+        IReadOnlyList<string>? parentAllowedPaths = null,
+        CustomAgentBashRulesDto? parentBashRules = null)
     {
         var result = await RunWithResultAsync(
             sessionId,
@@ -97,7 +99,9 @@ public sealed class SubagentRunner
             allowedPaths,
             disallowedTools,
             outputJsonSchema,
-            securityContext).ConfigureAwait(false);
+            securityContext,
+            parentAllowedPaths,
+            parentBashRules).ConfigureAwait(false);
         return result.FinalContent;
     }
 
@@ -125,7 +129,9 @@ public sealed class SubagentRunner
         IReadOnlyList<string>? allowedPaths = null,
         IReadOnlyList<string>? disallowedTools = null,
         string? outputJsonSchema = null,
-        TurnSecurityContext? securityContext = null)
+        TurnSecurityContext? securityContext = null,
+        IReadOnlyList<string>? parentAllowedPaths = null,
+        CustomAgentBashRulesDto? parentBashRules = null)
     {
         return Task.Run(async () =>
         {
@@ -147,9 +153,15 @@ public sealed class SubagentRunner
             var createdAt = resumedRun?.CreatedAt ?? DateTimeOffset.UtcNow;
             var sw = Stopwatch.StartNew();
 
+            var customAgent = _experts.ResolveCustomAgent(preset ?? expertId ?? role, workspaceRoot);
+
             // Resolve routing via SubagentModelRouter & SubagentPresets (preserve resumedRun.Preset on resume)
-            var effectiveTierOverride = isReadOnlyWorkMode ? ModelTiers.Fast : modelTierOverride;
-            var requestedScope = !string.IsNullOrWhiteSpace(workspaceScope) ? workspaceScope : null;
+            var effectiveTierOverride = isReadOnlyWorkMode
+                ? ModelTiers.Fast
+                : (modelTierOverride ?? customAgent?.ModelTier);
+            var requestedScope = !string.IsNullOrWhiteSpace(workspaceScope)
+                ? workspaceScope
+                : customAgent?.WorkspaceScope;
             if (resumedRun is not null && string.Equals(resumedRun.WorkspaceScope, "readonly", StringComparison.OrdinalIgnoreCase))
             {
                 requestedScope = "readonly";
@@ -159,6 +171,9 @@ public sealed class SubagentRunner
                 ? (!string.IsNullOrWhiteSpace(resumedRun.Preset) ? resumedRun.Preset : resumedRun.Role)
                 : (preset ?? role);
 
+            var requestedAllowedWithAgent = IntersectAllowlists(customAgent?.AllowedTools, allowedTools);
+            var effectiveMaxStepsReq = maxStepsOverride ?? customAgent?.MaxSteps;
+
             SubagentRoutingPlan routingPlan;
             if (_modelRouter is not null)
             {
@@ -167,40 +182,42 @@ public sealed class SubagentRunner
                     parentModelId: modelId,
                     requestedTierOverride: effectiveTierOverride,
                     requestedScope: requestedScope,
-                    requestedMaxSteps: maxStepsOverride,
-                    requestedAllowedTools: allowedTools,
+                    requestedMaxSteps: effectiveMaxStepsReq,
+                    requestedAllowedTools: requestedAllowedWithAgent,
                     isReadOnlyWorkMode: isReadOnlyWorkMode,
                     ct: ct).ConfigureAwait(false);
             }
             else
             {
                 var resolvedPreset = SubagentPresets.Resolve(presetOrRoleForRouting);
-                var baseScope = resolvedPreset?.WorkspaceScope ?? "readonly";
+                var baseScope = resolvedPreset?.WorkspaceScope ?? customAgent?.WorkspaceScope ?? "readonly";
                 var fallbackScope = isReadOnlyWorkMode ||
                     string.Equals(requestedScope, "readonly", StringComparison.OrdinalIgnoreCase) ||
                     (resolvedPreset is not null && string.Equals(baseScope, "readonly", StringComparison.OrdinalIgnoreCase))
                     ? "readonly"
                     : (requestedScope ?? baseScope);
-                var fallbackAllowed = IntersectAllowlists(resolvedPreset?.AllowedTools, allowedTools);
+                var fallbackAllowed = IntersectAllowlists(resolvedPreset?.AllowedTools, requestedAllowedWithAgent);
                 routingPlan = new SubagentRoutingPlan(
                     ModelId: modelId,
                     Tier: effectiveTierOverride ?? resolvedPreset?.ModelTier ?? ModelTiers.Inherit,
                     CreditMultiplier: 1.0,
                     WorkspaceScope: fallbackScope,
-                    MaxSteps: maxStepsOverride ?? resolvedPreset?.MaxSteps ?? 15,
+                    MaxSteps: effectiveMaxStepsReq ?? resolvedPreset?.MaxSteps ?? 15,
                     AllowedTools: fallbackAllowed,
                     DisallowedTools: resolvedPreset?.DisallowedTools ?? ["spawn_subagent"],
-                    SupportsOutputSchema: resolvedPreset?.SupportsOutputSchema ?? false,
+                    SupportsOutputSchema: resolvedPreset?.SupportsOutputSchema ?? customAgent?.SupportsOutputSchema ?? false,
                     UsedFallback: false,
-                    PresetName: resolvedPreset?.Name);
+                    PresetName: resolvedPreset?.Name ?? customAgent?.Id);
             }
 
             var effectivePresetName = !string.IsNullOrWhiteSpace(resumedRun?.Preset)
                 ? resumedRun!.Preset
-                : routingPlan.PresetName;
+                : (routingPlan.PresetName ?? customAgent?.Id);
 
             // Enforce monotonic privilege downgrade
-            var effectiveScope = isReadOnlyWorkMode || string.Equals(routingPlan.WorkspaceScope, "readonly", StringComparison.OrdinalIgnoreCase)
+            var effectiveScope = isReadOnlyWorkMode ||
+                string.Equals(routingPlan.WorkspaceScope, "readonly", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(customAgent?.WorkspaceScope, "readonly", StringComparison.OrdinalIgnoreCase)
                 ? "readonly"
                 : routingPlan.WorkspaceScope;
             if (resumedRun is not null && string.Equals(resumedRun.WorkspaceScope, "readonly", StringComparison.OrdinalIgnoreCase))
@@ -252,7 +269,9 @@ public sealed class SubagentRunner
                 }
             }
 
-            var effectiveAllowedPaths = IntersectAllowedPaths(resumedRun?.AllowedPaths, allowedPaths, workspaceRoot);
+            var mergedAgentAndCallerPaths = IntersectAllowedPaths(customAgent?.AllowedPaths, allowedPaths, workspaceRoot);
+            var mergedWithParentPaths = IntersectAllowedPaths(parentAllowedPaths, mergedAgentAndCallerPaths, workspaceRoot);
+            var effectiveAllowedPaths = IntersectAllowedPaths(resumedRun?.AllowedPaths, mergedWithParentPaths, workspaceRoot);
 
             var systemSb = new StringBuilder();
             systemSb.AppendLine($"You are a focused subagent with role '{role}'. Complete the assigned task concisely and return only the verified findings.");
@@ -265,7 +284,29 @@ public sealed class SubagentRunner
                 systemSb.AppendLine($"Return structured JSON matching this schema:\n{outputJsonSchema}");
             }
 
-            if (!string.IsNullOrWhiteSpace(expertId))
+            if (customAgent is not null)
+            {
+                var customPrompt = ExpertManager.ComposeCustomAgentSystemPrompt(customAgent);
+                if (!string.IsNullOrWhiteSpace(customPrompt))
+                {
+                    systemSb.AppendLine();
+                    systemSb.AppendLine(customPrompt);
+                }
+                var agentSkillSummary = _skills.BuildSystemPromptSummary(customAgent.EnabledSkills);
+                if (!string.IsNullOrEmpty(agentSkillSummary))
+                {
+                    systemSb.AppendLine();
+                    systemSb.AppendLine(agentSkillSummary);
+                }
+                if (!isReadOnlyWorkMode &&
+                    string.IsNullOrWhiteSpace(modelTierOverride) &&
+                    string.IsNullOrWhiteSpace(customAgent.ModelTier) &&
+                    !string.IsNullOrWhiteSpace(customAgent.Model))
+                {
+                    targetModelId = customAgent.Model;
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(expertId))
             {
                 var expert = _experts.GetExpert(expertId);
                 if (expert is not null)
@@ -360,6 +401,13 @@ public sealed class SubagentRunner
                     if (!string.IsNullOrWhiteSpace(d)) disallowedFilter.Add(d);
                 }
             }
+            if (customAgent?.DisallowedTools is { Count: > 0 })
+            {
+                foreach (var d in customAgent.DisallowedTools)
+                {
+                    if (!string.IsNullOrWhiteSpace(d)) disallowedFilter.Add(d);
+                }
+            }
             if (resumedRun?.DisallowedTools is { Count: > 0 })
             {
                 foreach (var d in resumedRun.DisallowedTools)
@@ -450,7 +498,8 @@ public sealed class SubagentRunner
                     allowedPathPrefixes: effectiveAllowedPaths,
                     securityContext: securityContext,
                     disallowedToolNames: disallowedFilter,
-                    toolActivationState: isolatedToolActivation).ConfigureAwait(false);
+                    toolActivationState: isolatedToolActivation,
+                    bashRules: customAgent?.Bash ?? parentBashRules).ConfigureAwait(false);
 
                 sw.Stop();
                 var finalText = loopResult.FinalContent;

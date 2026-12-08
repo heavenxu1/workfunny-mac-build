@@ -794,6 +794,17 @@ public sealed class SseChatService : IDisposable
     public IReadOnlyList<WorkspaceDto> ListWorkspaces()
         => _db.ListWorkspaces();
 
+    public bool DeleteWorkspace(string workspaceId)
+    {
+        var deleted = _db.DeleteWorkspace(workspaceId);
+        if (deleted && string.Equals(_activeWorkspaceId, workspaceId, StringComparison.Ordinal))
+        {
+            _activeWorkspaceId = null;
+            _watcher.Stop();
+        }
+        return deleted;
+    }
+
     public IReadOnlyList<ChatSessionSummaryDto> ListSessions()
     {
         var list = _db.ListSessions();
@@ -1464,7 +1475,7 @@ public sealed class SseChatService : IDisposable
         string? workspaceRoot,
         string? effectiveExpertId)
     {
-        var (expertPrompt, skillFilter, enabledMcps) = ResolveExpertBaselineWithMcps(effectiveExpertId);
+        var (expertPrompt, skillFilter, enabledMcps) = ResolveExpertBaselineWithMcps(effectiveExpertId, workspaceRoot);
         string skillsSummary;
         if (!string.IsNullOrWhiteSpace(workspaceRoot))
         {
@@ -1517,6 +1528,20 @@ public sealed class SseChatService : IDisposable
             sections.Add(frozenMemories);
         }
 
+        var customAgents = _experts.ListCustomAgents(workspaceRoot);
+        if (customAgents.Count > 0)
+        {
+            var agentLines = customAgents.Select(a =>
+            {
+                var scopeInfo = a.AllowedPaths is { Count: > 0 }
+                    ? $" | allowedPaths=[{string.Join(", ", a.AllowedPaths)}]"
+                    : string.Empty;
+                var wsScope = !string.IsNullOrWhiteSpace(a.WorkspaceScope) ? $" | scope={a.WorkspaceScope}" : string.Empty;
+                return $"- `{a.Id}` ({a.Name}, source={a.Source}{wsScope}{scopeInfo}): {a.Description}";
+            });
+            sections.Add("## Custom Subagents (`.workfunny/agents/*.json`)\nYou can delegate tasks to these configured subagents via `spawn_subagent(preset: \"<id>\", role: \"<id>\", task: \"...\")`:\n" + string.Join("\n", agentLines));
+        }
+
         if (_mcp.ShouldUseDeferredMode(enabledMcps))
         {
             var mcpInventory = _mcp.BuildZoneBServerInventory(enabledMcps);
@@ -1531,11 +1556,19 @@ public sealed class SseChatService : IDisposable
         return new FrozenBaselineResult(combinedText, hash);
     }
 
-    private (string? ExpertSystemPrompt, IReadOnlyList<string>? SkillFilter, IReadOnlyList<string>? EnabledMcps) ResolveExpertBaselineWithMcps(string? expertId)
+    private (string? ExpertSystemPrompt, IReadOnlyList<string>? SkillFilter, IReadOnlyList<string>? EnabledMcps) ResolveExpertBaselineWithMcps(string? expertId, string? workspaceRoot = null)
     {
         if (string.IsNullOrWhiteSpace(expertId))
         {
             return (null, null, null);
+        }
+
+        var customAgent = _experts.ResolveCustomAgent(expertId, workspaceRoot);
+        if (customAgent is not null)
+        {
+            var filter = customAgent.EnabledSkills is { Count: > 0 } ? customAgent.EnabledSkills : null;
+            var mcps = customAgent.EnabledMcps is { Count: > 0 } ? customAgent.EnabledMcps : null;
+            return (ExpertManager.ComposeCustomAgentSystemPrompt(customAgent), filter, mcps);
         }
 
         var expert = _experts.GetExpert(expertId);

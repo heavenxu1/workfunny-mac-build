@@ -329,6 +329,7 @@ public sealed class RpcDispatcher
                 "fs.listWorkspaces" => _chat.ListWorkspaces(),
                 "fs.openWorkspace" => await OpenWorkspaceSafeAsync(DeserializeRequiredParams<FsOpenWorkspaceRequest>(request.Params).Path, effectiveCt).ConfigureAwait(false),
                 "fs.switchWorkspace" => await SwitchWorkspaceSafeAsync(DeserializeRequiredParams<FsSwitchWorkspaceRequest>(request.Params).WorkspaceId, effectiveCt).ConfigureAwait(false),
+                "fs.deleteWorkspace" => new { deleted = _chat.DeleteWorkspace(DeserializeRequiredParams<FsSwitchWorkspaceRequest>(request.Params).WorkspaceId) },
                 "fs.listDir" => ListDir(DeserializeOptionalParams<FsListDirRequest>(request.Params), ctx),
                 "fs.findFiles" => FindFiles(DeserializeOptionalParams<FsFindFilesRequest>(request.Params), ctx),
                 "fs.readFile" => ReadFile(DeserializeRequiredParams<FsReadFileRequest>(request.Params), ctx),
@@ -363,6 +364,9 @@ public sealed class RpcDispatcher
                 "ext.deleteSkill" => new { deleted = _chat.Skills.DeleteSkill(DeserializeRequiredParams<SkillNameRequest>(request.Params).Name) },
 
                 "ext.listExperts" => _chat.Experts.ListExperts(),
+                "ext.listCustomAgents" => ListCustomAgents(DeserializeOptionalParams<CustomAgentListRequest>(request.Params)),
+                "ext.saveCustomAgent" => SaveCustomAgent(DeserializeRequiredParams<CustomAgentSaveRequest>(request.Params)),
+                "ext.deleteCustomAgent" => new { deleted = DeleteCustomAgent(DeserializeRequiredParams<CustomAgentDeleteRequest>(request.Params)) },
                 "ext.saveExpert" => _chat.Experts.SaveExpert(DeserializeRequiredParams<ExpertSaveRequest>(request.Params)),
                 "ext.deleteExpert" => new { deleted = _chat.Experts.DeleteExpert(DeserializeRequiredParams<ExpertDeleteRequest>(request.Params).Id) },
                 "ext.listExpertSeeds" => ListExpertSeeds(DeserializeOptionalParams<ExpertSeedListRequest>(request.Params)),
@@ -737,6 +741,15 @@ public sealed class RpcDispatcher
 
     private IReadOnlyList<ExpertSeedDto> ListExpertSeeds(ExpertSeedListRequest? req)
         => _chat.Experts.ListSeedExperts(req?.Category, req?.Query);
+
+    private IReadOnlyList<CustomAgentDto> ListCustomAgents(CustomAgentListRequest? req)
+        => _chat.Experts.ListCustomAgents(string.IsNullOrWhiteSpace(req?.WorkspaceRoot) ? _chat.ActiveWorkspacePath : req.WorkspaceRoot);
+
+    private CustomAgentDto SaveCustomAgent(CustomAgentSaveRequest req)
+        => _chat.Experts.SaveCustomAgent(req, _chat.ActiveWorkspacePath);
+
+    private bool DeleteCustomAgent(CustomAgentDeleteRequest req)
+        => _chat.Experts.DeleteCustomAgent(req, _chat.ActiveWorkspacePath);
 
     private ExpertDto InstallExpertSeed(ExpertSeedInstallRequest req)
         => _chat.Plugins.InstallSeedExpertWithRecommendedSkills(req.SeedId, req.CloneForEdit);

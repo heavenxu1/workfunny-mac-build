@@ -1242,6 +1242,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     await rpc.call('fs.openInExplorer', { path: pathToOpen }).catch(() => {})
   }
 
+  async function revealWorkspace(workspaceId: string): Promise<void> {
+    if (!workspaceId) return
+    try {
+      await rpc.call('fs.revealWorkspace', { workspaceId })
+    } catch (err) {
+      useAppStore().showToast(`无法打开目录：${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  async function deleteWorkspace(workspaceId: string): Promise<boolean> {
+    if (!workspaceId) return false
+    const res = await rpc.call<{ deleted?: boolean }>('fs.deleteWorkspace', { workspaceId })
+    if (res?.deleted) {
+      if (activeWorkspace.value?.id === workspaceId) {
+        clearActiveWorkspace(true)
+      }
+      workspaces.value = workspaces.value.filter((w) => w.id !== workspaceId)
+      return true
+    }
+    return false
+  }
+
   function dispose(): void {
     tabTaskRunner.dispose()
     activeSwitchGuard.dispose()
@@ -1288,6 +1310,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     refreshAll,
     findFiles,
     openInExplorer,
+    revealWorkspace,
+    deleteWorkspace,
     dispose,
   }
 })
