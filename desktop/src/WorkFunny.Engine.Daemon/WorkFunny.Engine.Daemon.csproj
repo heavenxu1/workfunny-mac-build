@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WorkFunny.Engine.Daemon</AssemblyName>
     <RootNamespace>WorkFunny.Engine.Daemon</RootNamespace>
-    <Version>3.2.12</Version>
+    <Version>3.2.13</Version>
     <Product>WorkFunny Desktop Engine Daemon</Product>
     <Company>WorkFunny</Company>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

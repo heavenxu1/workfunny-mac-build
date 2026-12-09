@@ -1,6 +1,6 @@
 # WorkFunny.AgentEvals Baseline Report (Replay)
 
-- **Generated (UTC)**: `2026-12-09T02:11:18.8353151+00:00`
+- **Generated (UTC)**: `2026-12-09T02:32:50.6377508+00:00`
 - **Mode**: `Replay` (`k = 3`)
 - **Total Cases**: `24` | **Total Trials**: `72` | **Passed Trials**: `72`
 - **Regression Pool**: `pass@3 = 100.0%`, `pass^3 = 100.0%`

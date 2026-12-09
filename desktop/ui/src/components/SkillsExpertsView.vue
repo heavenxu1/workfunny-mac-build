@@ -139,7 +139,7 @@ async function startChatWithCustomAgent(agent: CustomAgentDto): Promise<void> {
 }
 
 async function confirmDeleteCustomAgent(agent: CustomAgentDto): Promise<void> {
-  const ok = await appStore.confirmDialog({
+  const ok = await appStore.requestConfirm({
     title: '删除子Agent',
     message: `确定删除子Agent「${agent.name}」(${agent.id}.json) 吗？`,
     confirmText: '删除',

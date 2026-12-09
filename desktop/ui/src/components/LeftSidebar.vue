@@ -281,7 +281,7 @@ async function openProjectSettings(group: SessionGroup): Promise<void> {
 async function confirmDeleteProject(group: SessionGroup): Promise<void> {
   const wsId = group.workspaceId
   if (!wsId) return
-  const ok = await appStore.confirmDialog({
+  const ok = await appStore.requestConfirm({
     title: '移除项目',
     message: `确定从项目列表中移除「${group.label}」吗？磁盘上的本地文件夹不会被删除。`,
     confirmText: '移除项目',

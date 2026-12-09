@@ -22,7 +22,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DESKTOP_DIR="$REPO_ROOT/desktop"
 OUT_ROOT="$DESKTOP_DIR/dist/macos-$ARCH"
 APP_BUNDLE="$OUT_ROOT/WorkFunny.app"
-VERSION="${WORKFUNNY_VERSION:-3.2.12}"
+VERSION="${WORKFUNNY_VERSION:-3.2.13}"
 
 echo "==> [1/6] Building Vue 3 UI (desktop/ui)..."
 pushd "$DESKTOP_DIR/ui" >/dev/null

@@ -792,6 +792,23 @@ function closeAllComposerMenus(): void {
   skillMenuOpen.value = false
 }
 
+const modelsRefreshing = ref(false)
+let lastModelsFetchAt = 0
+
+async function refreshModelsCatalog(silent = false): Promise<void> {
+  if (modelsRefreshing.value) return
+  modelsRefreshing.value = true
+  try {
+    await authStore.fetchModels()
+    lastModelsFetchAt = Date.now()
+    if (!silent) {
+      appStore.showToast(`已刷新模型列表（共 ${availableModels.value.length} 个可用）`)
+    }
+  } finally {
+    modelsRefreshing.value = false
+  }
+}
+
 function toggleMenu(kind: 'ws' | 'perm' | 'workMode' | 'model'): void {
   const target =
     kind === 'ws' ? wsMenuOpen
@@ -801,6 +818,9 @@ function toggleMenu(kind: 'ws' | 'perm' | 'workMode' | 'model'): void {
   const next = !target.value
   closeAllComposerMenus()
   target.value = next
+  if (kind === 'model' && next && Date.now() - lastModelsFetchAt > 15_000) {
+    void refreshModelsCatalog(true)
+  }
 }
 
 async function toggleExpertMenu(): Promise<void> {
@@ -2126,7 +2146,7 @@ watch(
                   class="perm-option"
                   @click="
                     expertMenuOpen = false;
-                    appStore.activeView = 'skills'
+                    appStore.activeView = 'skills-experts'
                   "
                 >
                   <span class="perm-title">+ 新建 / 管理专家与子Agent…</span>
@@ -2349,7 +2369,20 @@ watch(
                   </button>
 
                   <div class="ws-divider" />
-                  <div class="model-group-caption">手动指定模型</div>
+                  <div class="model-group-caption" style="display: flex; align-items: center; justify-content: space-between;">
+                    <span>手动指定模型</span>
+                    <button
+                      type="button"
+                      class="model-refresh-btn"
+                      title="立即从云端同步最新模型列表"
+                      :disabled="modelsRefreshing"
+                      style="display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--color-text-muted); font-size: 11px; cursor: pointer; padding: 2px 6px; border-radius: 4px;"
+                      @click.stop="refreshModelsCatalog(false)"
+                    >
+                      <RotateCw :size="11" :class="{ spin: modelsRefreshing }" />
+                      <span>{{ modelsRefreshing ? '同步中' : '刷新' }}</span>
+                    </button>
+                  </div>
 
                   <div class="dropdown-scroll-list">
                     <button
