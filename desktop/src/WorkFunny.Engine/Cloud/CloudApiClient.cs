@@ -75,6 +75,8 @@ public sealed class CloudApiClient
     private readonly ResilientSseStreamClient _sseClient;
     private static readonly TimeSpan PricingCacheTtl = TimeSpan.FromSeconds(30);
     private readonly SemaphoreSlim _modelsCacheLock = new(1, 1);
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private static readonly TimeSpan ProactiveRefreshSkew = TimeSpan.FromMinutes(5);
     private IReadOnlyDictionary<string, double>? _cachedMultipliers;
     private IReadOnlyDictionary<string, ModelPricingProfile>? _cachedPricingProfiles;
     private DateTimeOffset _multipliersCachedAt;
@@ -111,6 +113,12 @@ public sealed class CloudApiClient
 
     internal DpapiTokenStore TokenStore => _store;
     internal HttpClient ControlHttp => _http;
+
+    /// <summary>
+    /// Raised when an authorized cloud API request is rejected with 401 Unauthorized or 403 ACCOUNT_DISABLED.
+    /// The local DPAPI session is cleared before raising this event.
+    /// </summary>
+    public event Action<string, string>? SessionInvalidated;
 
     public async Task<double> GetModelCreditMultiplierAsync(string modelId, CancellationToken ct = default)
     {
@@ -190,7 +198,10 @@ public sealed class CloudApiClient
                 payload.Member.Role,
                 payload.Member.OrganizationId,
                 MustChangePassword: payload.Member.MustChangePassword,
-                Phone: payload.Member.Phone));
+                Phone: payload.Member.Phone),
+            RefreshToken: payload.RefreshToken,
+            ExpiresAt: payload.ExpiresAt,
+            RefreshExpiresAt: payload.RefreshExpiresAt);
 
         await _store.SaveSessionAsync(session, ct).ConfigureAwait(false);
         return session;
@@ -216,7 +227,10 @@ public sealed class CloudApiClient
                 payload.Member.OrganizationId,
                 Phone: payload.Member.Phone),
             payload.CreditsBalance,
-            payload.PlanCode);
+            payload.PlanCode,
+            RefreshToken: payload.RefreshToken,
+            ExpiresAt: payload.ExpiresAt,
+            RefreshExpiresAt: payload.RefreshExpiresAt);
 
         await _store.SaveSessionAsync(session, ct).ConfigureAwait(false);
         return session;
@@ -269,7 +283,10 @@ public sealed class CloudApiClient
                 payload.Member.OrganizationId,
                 Phone: payload.Member.Phone),
             payload.CreditsBalance,
-            payload.PlanCode);
+            payload.PlanCode,
+            RefreshToken: payload.RefreshToken,
+            ExpiresAt: payload.ExpiresAt,
+            RefreshExpiresAt: payload.RefreshExpiresAt);
 
         await _store.SaveSessionAsync(session, ct).ConfigureAwait(false);
         return session;
@@ -287,9 +304,9 @@ public sealed class CloudApiClient
 
     public async Task<AuthUserDto> GetMeAsync(CancellationToken ct = default)
     {
-        using var req = await CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/auth/me", ct).ConfigureAwait(false);
-        using var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        using var response = await SendAuthorizedWithRefreshAsync(
+            token => CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/auth/me", token),
+            ct).ConfigureAwait(false);
 
         return await response.Content.ReadFromJsonAsync<AuthUserDto>(RpcJsonOptions.Default, ct).ConfigureAwait(false)
             ?? throw new CloudApiException(response.StatusCode, "INVALID_RESPONSE", "Empty account response.");
@@ -297,9 +314,9 @@ public sealed class CloudApiClient
 
     public async Task<BillingSummaryDto> GetBillingSummaryAsync(CancellationToken ct = default)
     {
-        using var req = await CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/billing/summary", ct).ConfigureAwait(false);
-        using var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        using var response = await SendAuthorizedWithRefreshAsync(
+            token => CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/billing/summary", token),
+            ct).ConfigureAwait(false);
 
         return await response.Content.ReadFromJsonAsync<BillingSummaryDto>(RpcJsonOptions.Default, ct).ConfigureAwait(false)
             ?? throw new CloudApiException(response.StatusCode, "INVALID_RESPONSE", "Empty billing summary response.");
@@ -307,9 +324,9 @@ public sealed class CloudApiClient
 
     public async Task<BillingCheckinResultDto> CheckinAsync(CancellationToken ct = default)
     {
-        using var req = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/billing/checkin", ct).ConfigureAwait(false);
-        using var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        using var response = await SendAuthorizedWithRefreshAsync(
+            token => CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/billing/checkin", token),
+            ct).ConfigureAwait(false);
 
         return await response.Content.ReadFromJsonAsync<BillingCheckinResultDto>(RpcJsonOptions.Default, ct).ConfigureAwait(false)
             ?? throw new CloudApiException(response.StatusCode, "INVALID_RESPONSE", "Empty checkin response.");
@@ -323,10 +340,14 @@ public sealed class CloudApiClient
             throw new ArgumentException("请输入卡密兑换码。", nameof(code));
         }
 
-        using var req = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/v1/credits/redeem", ct).ConfigureAwait(false);
-        req.Content = JsonContent.Create(new BillingRedeemCodeRequest(normalized), options: RpcJsonOptions.Default);
-        using var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        using var response = await SendAuthorizedWithRefreshAsync(
+            async token =>
+            {
+                var req = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/v1/credits/redeem", token).ConfigureAwait(false);
+                req.Content = JsonContent.Create(new BillingRedeemCodeRequest(normalized), options: RpcJsonOptions.Default);
+                return req;
+            },
+            ct).ConfigureAwait(false);
 
         return await response.Content.ReadFromJsonAsync<BillingRedeemResultDto>(RpcJsonOptions.Default, ct).ConfigureAwait(false)
             ?? throw new CloudApiException(response.StatusCode, "INVALID_RESPONSE", "Empty redeem response.");
@@ -347,9 +368,9 @@ public sealed class CloudApiClient
 
     public async Task<ModelListDto> GetModelsAsync(CancellationToken ct = default)
     {
-        using var req = await CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/model-gateway/v1/models", ct).ConfigureAwait(false);
-        using var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
+        using var response = await SendAuthorizedWithRefreshAsync(
+            token => CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/model-gateway/v1/models", token),
+            ct).ConfigureAwait(false);
 
         var payload = await response.Content.ReadFromJsonAsync<ModelsApiResponse>(RpcJsonOptions.Default, ct).ConfigureAwait(false);
         var models = payload?.Data?.Select(item => new ModelInfoDto(
@@ -397,12 +418,12 @@ public sealed class CloudApiClient
     {
         var clampedLimit = Math.Clamp(limit, 1, 100);
         var clampedOffset = Math.Max(0, offset);
-        using var req = await CreateAuthorizedRequestAsync(
-            HttpMethod.Get,
-            $"/api/billing/transactions?limit={clampedLimit}&offset={clampedOffset}",
+        using var response = await SendAuthorizedWithRefreshAsync(
+            token => CreateAuthorizedRequestAsync(
+                HttpMethod.Get,
+                $"/api/billing/transactions?limit={clampedLimit}&offset={clampedOffset}",
+                token),
             ct).ConfigureAwait(false);
-        using var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, ct).ConfigureAwait(false);
 
         return await response.Content.ReadFromJsonAsync<BillingTransactionsPageDto>(RpcJsonOptions.Default, ct).ConfigureAwait(false)
             ?? new BillingTransactionsPageDto([], 0);
@@ -445,17 +466,65 @@ public sealed class CloudApiClient
             return req;
         }
 
-        await foreach (var item in _sseClient.StreamDetailedAsync(CreateRequestAsync, options?.IdempotencyKey, ct).ConfigureAwait(false))
+        var attemptedRefresh = false;
+        while (true)
         {
-            var c = item.Chunk;
-            var cacheRead = c.CacheReadTokens ?? c.CachedTokens;
-            var cacheWrite = c.CacheWriteTokens ?? item.CacheCreationInputTokens;
-            yield return c with
+            var yieldedAny = false;
+            var sessionBeforeAttempt = await _store.LoadSessionAsync(ct).ConfigureAwait(false);
+            var tokenBeforeAttempt = sessionBeforeAttempt?.Token;
+            var shouldRetryAfterRefresh = false;
+
+            await using var enumerator = _sseClient.StreamDetailedAsync(CreateRequestAsync, options?.IdempotencyKey, ct).GetAsyncEnumerator(ct);
+            while (true)
             {
-                CachedTokens = c.CachedTokens ?? cacheRead,
-                CacheReadTokens = cacheRead,
-                CacheWriteTokens = cacheWrite
-            };
+                bool moved;
+                try
+                {
+                    moved = await enumerator.MoveNextAsync().ConfigureAwait(false);
+                }
+                catch (CloudApiException ex) when (
+                    !yieldedAny &&
+                    !attemptedRefresh &&
+                    ex.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    attemptedRefresh = true;
+                    if (await TryRefreshSessionAsync(tokenBeforeAttempt, ct).ConfigureAwait(false))
+                    {
+                        shouldRetryAfterRefresh = true;
+                        break;
+                    }
+
+                    InvalidateLocalSession(ex.ErrorCode, ex.Message);
+                    throw;
+                }
+                catch (CloudApiException ex) when (IsSessionInvalidationFailure(ex.StatusCode, ex.ErrorCode))
+                {
+                    InvalidateLocalSession(ex.ErrorCode, ex.Message);
+                    throw;
+                }
+
+                if (!moved)
+                {
+                    break;
+                }
+
+                yieldedAny = true;
+                var item = enumerator.Current;
+                var c = item.Chunk;
+                var cacheRead = c.CacheReadTokens ?? c.CachedTokens;
+                var cacheWrite = c.CacheWriteTokens ?? item.CacheCreationInputTokens;
+                yield return c with
+                {
+                    CachedTokens = c.CachedTokens ?? cacheRead,
+                    CacheReadTokens = cacheRead,
+                    CacheWriteTokens = cacheWrite
+                };
+            }
+
+            if (!shouldRetryAfterRefresh)
+            {
+                yield break;
+            }
         }
     }
 
@@ -572,6 +641,137 @@ public sealed class CloudApiClient
         };
     }
 
+    public async Task LogoutServerBestEffortAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var session = await _store.LoadSessionAsync(ct).ConfigureAwait(false);
+            if (session is null || (string.IsNullOrWhiteSpace(session.Token) && string.IsNullOrWhiteSpace(session.RefreshToken)))
+            {
+                return;
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(2));
+            var url = await BuildUrlAsync("/api/auth/logout", timeoutCts.Token).ConfigureAwait(false);
+            using var req = new HttpRequestMessage(HttpMethod.Post, url);
+            if (!string.IsNullOrWhiteSpace(session.Token))
+            {
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+            }
+            if (!string.IsNullOrWhiteSpace(session.RefreshToken))
+            {
+                req.Headers.TryAddWithoutValidation("X-Refresh-Token", session.RefreshToken);
+            }
+            using var _ = await _http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort remote logout; local DPAPI store is always cleared by caller.
+        }
+    }
+
+    public async Task<bool> TryRefreshSessionAsync(string? failedAccessToken = null, CancellationToken ct = default)
+    {
+        await _refreshLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = await _store.LoadSessionAsync(ct).ConfigureAwait(false);
+            if (current is null)
+            {
+                return false;
+            }
+
+            // Single-flight: another concurrent caller already rotated the token.
+            if (!string.IsNullOrEmpty(failedAccessToken) &&
+                !string.Equals(current.Token, failedAccessToken, StringComparison.Ordinal) &&
+                !string.IsNullOrWhiteSpace(current.Token))
+            {
+                return true;
+            }
+
+            if (string.IsNullOrWhiteSpace(current.RefreshToken))
+            {
+                return false;
+            }
+
+            var url = await BuildUrlAsync("/api/auth/refresh", ct).ConfigureAwait(false);
+            using var response = await _http.PostAsJsonAsync(
+                url,
+                new { refreshToken = current.RefreshToken },
+                RpcJsonOptions.Default,
+                ct).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var payload = await response.Content.ReadFromJsonAsync<LoginApiResponse>(RpcJsonOptions.Default, ct).ConfigureAwait(false);
+            if (payload is null || string.IsNullOrWhiteSpace(payload.Token))
+            {
+                return false;
+            }
+
+            var updated = new AuthSessionDto(
+                payload.Token,
+                new AuthUserDto(
+                    payload.Member.Id,
+                    payload.Member.Email,
+                    payload.Member.DisplayName,
+                    payload.Member.Role,
+                    payload.Member.OrganizationId,
+                    MustChangePassword: payload.Member.MustChangePassword,
+                    Phone: payload.Member.Phone),
+                current.CreditsBalance,
+                current.PlanCode,
+                RefreshToken: payload.RefreshToken ?? current.RefreshToken,
+                ExpiresAt: payload.ExpiresAt,
+                RefreshExpiresAt: payload.RefreshExpiresAt ?? current.RefreshExpiresAt);
+
+            await _store.SaveSessionAsync(updated, ct).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendAuthorizedWithRefreshAsync(
+        Func<CancellationToken, Task<HttpRequestMessage>> requestFactory,
+        CancellationToken ct)
+    {
+        var sessionBefore = await _store.LoadSessionAsync(ct).ConfigureAwait(false);
+        var tokenBefore = sessionBefore?.Token;
+
+        using var req = await requestFactory(ct).ConfigureAwait(false);
+        var response = await _http.SendAsync(req, ct).ConfigureAwait(false);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized &&
+            await TryRefreshSessionAsync(tokenBefore, ct).ConfigureAwait(false))
+        {
+            response.Dispose();
+            using var retryReq = await requestFactory(ct).ConfigureAwait(false);
+            response = await _http.SendAsync(retryReq, ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await EnsureAuthorizedSuccessAsync(response, ct).ConfigureAwait(false);
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
     private async Task<HttpRequestMessage> CreateAuthorizedRequestAsync(HttpMethod method, string relativePath, CancellationToken ct)
     {
         var session = await _store.LoadSessionAsync(ct).ConfigureAwait(false);
@@ -580,10 +780,60 @@ public sealed class CloudApiClient
             throw new CloudApiException(HttpStatusCode.Unauthorized, "UNAUTHORIZED", "Please sign in first.");
         }
 
+        // Proactively rotate access token when within 5 minutes of expiry.
+        if (session.ExpiresAt.HasValue &&
+            session.ExpiresAt.Value <= DateTimeOffset.UtcNow.Add(ProactiveRefreshSkew) &&
+            !string.IsNullOrWhiteSpace(session.RefreshToken))
+        {
+            if (await TryRefreshSessionAsync(session.Token, ct).ConfigureAwait(false))
+            {
+                session = await _store.LoadSessionAsync(ct).ConfigureAwait(false) ?? session;
+            }
+        }
+
         var url = await BuildUrlAsync(relativePath, ct).ConfigureAwait(false);
         var req = new HttpRequestMessage(method, url);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+        if (relativePath.StartsWith("/api/model-gateway/", StringComparison.OrdinalIgnoreCase))
+        {
+            GatewayClientSigner.SignRequest(req, session.Token);
+        }
         return req;
+    }
+
+    private async Task EnsureAuthorizedSuccessAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var (code, message) = ParseErrorBody(response.StatusCode, body);
+        if (IsSessionInvalidationFailure(response.StatusCode, code))
+        {
+            InvalidateLocalSession(code, message);
+        }
+        throw new CloudApiException(response.StatusCode, code, message);
+    }
+
+    private static bool IsSessionInvalidationFailure(HttpStatusCode statusCode, string? code)
+        => statusCode == HttpStatusCode.Unauthorized ||
+           (statusCode == HttpStatusCode.Forbidden &&
+            string.Equals(code, "ACCOUNT_DISABLED", StringComparison.OrdinalIgnoreCase));
+
+    private void InvalidateLocalSession(string code, string message)
+    {
+        try
+        {
+            _store.ClearSession();
+        }
+        catch
+        {
+            // Ignore local storage cleanup errors when handling auth invalidation.
+        }
+
+        SessionInvalidated?.Invoke(code, message);
     }
 
     private async Task<string> BuildUrlAsync(string relativePath, CancellationToken ct)
@@ -655,7 +905,12 @@ public sealed class CloudApiClient
         bool MustChangePassword,
         string? Phone = null);
 
-    private sealed record LoginApiResponse(string Token, LoginMemberApi Member);
+    private sealed record LoginApiResponse(
+        string Token,
+        LoginMemberApi Member,
+        string? RefreshToken = null,
+        DateTimeOffset? ExpiresAt = null,
+        DateTimeOffset? RefreshExpiresAt = null);
 
     private sealed record RegisterMemberApi(
         string Id,
@@ -669,7 +924,10 @@ public sealed class CloudApiClient
         string Token,
         RegisterMemberApi Member,
         long? CreditsBalance,
-        string? PlanCode);
+        string? PlanCode,
+        string? RefreshToken = null,
+        DateTimeOffset? ExpiresAt = null,
+        DateTimeOffset? RefreshExpiresAt = null);
 
     private sealed record ModelItemApi(
         string Id,

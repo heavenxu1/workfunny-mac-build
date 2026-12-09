@@ -663,8 +663,9 @@ public static class PromptAssembler
     }
 
     /// <summary>
-    /// Zone D: Appends &lt;context_reminder&gt; onto the latest user or tool message
-    /// (never creating or mutating a mid-conversation role="system" message).
+    /// Zone D: Appends &lt;context_reminder&gt; as a standalone trailing user message without
+    /// mutating any prior message in the conversation, preserving byte-identical prompt prefixes
+    /// across turns and tool-call steps for OpenAI / Gemini / Anthropic Prompt Cache.
     /// </summary>
     public static List<ChatCompletionMessage> AppendContextReminder(
         IReadOnlyList<ChatCompletionMessage> messages,
@@ -676,35 +677,7 @@ public static class PromptAssembler
         var reminderText = FormatContextReminder(data);
         var list = new List<ChatCompletionMessage>(messages.Count + 1);
         list.AddRange(messages);
-
-        var targetIndex = -1;
-        for (var i = list.Count - 1; i >= 0; i--)
-        {
-            var role = list[i].Role;
-            if (string.Equals(role, "user", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(role, "tool", StringComparison.OrdinalIgnoreCase))
-            {
-                targetIndex = i;
-                break;
-            }
-        }
-
-        if (targetIndex < 0)
-        {
-            list.Add(new ChatCompletionMessage("user", reminderText));
-            return list;
-        }
-
-        var target = list[targetIndex];
-        object updatedContent = target.Content switch
-        {
-            null => reminderText,
-            string s => string.IsNullOrWhiteSpace(s) ? reminderText : $"{s}\n\n{reminderText}",
-            IEnumerable<object> parts => BuildUpdatedMultipartContent(parts, reminderText),
-            _ => $"{target.Content}\n\n{reminderText}"
-        };
-
-        list[targetIndex] = target with { Content = updatedContent };
+        list.Add(new ChatCompletionMessage("user", reminderText));
         return list;
     }
 
@@ -1194,13 +1167,6 @@ public static class PromptAssembler
 
     private static JsonObject CreateEphemeralCacheControl()
         => new() { ["type"] = "ephemeral" };
-
-    private static List<object> BuildUpdatedMultipartContent(IEnumerable<object> parts, string reminderText)
-    {
-        var copy = parts.ToList();
-        copy.Add(new { type = "text", text = reminderText });
-        return copy;
-    }
 
     private static bool IsContentEmpty(object? content)
     {

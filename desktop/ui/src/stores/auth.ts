@@ -71,6 +71,36 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => Boolean(user.value))
 
   let unsubBilling: (() => void) | null = null
+  let unsubSessionInvalidated: (() => void) | null = null
+
+  function handleSessionInvalidated(code?: string, message?: string): void {
+    const wasLoggedIn = Boolean(user.value)
+    user.value = null
+    billing.value = {
+      planCode: 'free',
+      planName: '未登录',
+      expiresAt: null,
+      creditsBalance: 0,
+      checkedInToday: false,
+      nextCheckinCredits: 100,
+      monthlyCreditsLimit: 0,
+    }
+    models.value = []
+    const isDisabled = code === 'ACCOUNT_DISABLED'
+    const displayMsg = isDisabled
+      ? '该账号已被封禁或停用，请联系管理员'
+      : (message && /封禁|停用/.test(message) ? message : '登录状态已失效，请重新登录')
+    authError.value = displayMsg
+    if (wasLoggedIn) {
+      useAppStore().authModalOpen = true
+      useAppStore().showToast(displayMsg)
+    }
+  }
+
+  function isAuthInvalidError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err ?? '')
+    return /UNAUTHORIZED|ACCOUNT_DISABLED|Login expired|HTTP 401|401/i.test(msg)
+  }
 
   async function init(): Promise<void> {
     unsubBilling?.()
@@ -78,6 +108,10 @@ export const useAuthStore = defineStore('auth', () => {
       if (payload && typeof payload.creditsBalance === 'number') {
         billing.value = { ...billing.value, ...payload }
       }
+    })
+    unsubSessionInvalidated?.()
+    unsubSessionInvalidated = rpc.on<{ code?: string; message?: string }>('auth.sessionInvalidated', (payload) => {
+      handleSessionInvalidated(payload?.code, payload?.message)
     })
 
     await Promise.allSettled([fetchRegistrationConfig(), fetchCurrentUser()])
@@ -309,8 +343,10 @@ export const useAuthStore = defineStore('auth', () => {
       if (summary && typeof summary.creditsBalance === 'number') {
         billing.value = summary
       }
-    } catch {
-      // Ignore silent background refresh errors
+    } catch (err) {
+      if (isAuthInvalidError(err)) {
+        handleSessionInvalidated(undefined, err instanceof Error ? err.message : undefined)
+      }
     }
   }
 
@@ -388,8 +424,10 @@ export const useAuthStore = defineStore('auth', () => {
           selectedModelId.value = pickRecommendedModelId(list, selectedModelId.value)
         }
       }
-    } catch {
-      // Keep default model fallback
+    } catch (err) {
+      if (isAuthInvalidError(err)) {
+        handleSessionInvalidated(undefined, err instanceof Error ? err.message : undefined)
+      }
     }
   }
 

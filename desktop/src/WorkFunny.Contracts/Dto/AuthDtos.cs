@@ -57,7 +57,10 @@ public sealed record AuthSessionDto(
     string Token,
     AuthUserDto User,
     long? CreditsBalance = null,
-    string? PlanCode = null);
+    string? PlanCode = null,
+    string? RefreshToken = null,
+    DateTimeOffset? ExpiresAt = null,
+    DateTimeOffset? RefreshExpiresAt = null);
 
 public sealed record AuthStatusDto(
     bool Authenticated,

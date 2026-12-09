@@ -294,7 +294,7 @@ public sealed class RpcDispatcher
                 "auth.registrationConfig" or "auth.registration-config" or "auth.getRegistrationConfig" => await _cloudApi.GetRegistrationConfigAsync(effectiveCt).ConfigureAwait(false),
                 "auth.me" => await _cloudApi.GetMeAsync(effectiveCt).ConfigureAwait(false),
                 "auth.status" => await GetAuthStatusAsync(effectiveCt).ConfigureAwait(false),
-                "auth.logout" => Logout(),
+                "auth.logout" => await LogoutAsync(effectiveCt).ConfigureAwait(false),
 
                 "billing.summary" => await _cloudApi.GetBillingSummaryAsync(effectiveCt).ConfigureAwait(false),
                 "billing.checkin" => await _cloudApi.CheckinAsync(effectiveCt).ConfigureAwait(false),
@@ -874,8 +874,9 @@ public sealed class RpcDispatcher
             : new AuthStatusDto(true, session.User);
     }
 
-    private object Logout()
+    private async Task<object> LogoutAsync(CancellationToken ct)
     {
+        await _cloudApi.LogoutServerBestEffortAsync(ct).ConfigureAwait(false);
         _store.ClearSession();
         return new { loggedOut = true };
     }

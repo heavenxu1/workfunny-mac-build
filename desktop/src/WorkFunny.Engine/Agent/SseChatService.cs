@@ -132,6 +132,7 @@ public sealed class SseChatService : IDisposable
         TimeProvider? lspTimeProvider = null)
     {
         _cloudApi = cloudApi ?? throw new ArgumentNullException(nameof(cloudApi));
+        _cloudApi.SessionInvalidated += OnCloudSessionInvalidated;
         var isolatedRoot = string.IsNullOrWhiteSpace(appDataRoot) ? null : appDataRoot.Trim();
         _ownsDatabase = db is null;
         _db = db ?? new AppDatabase(isolatedRoot is null ? null : Path.Combine(isolatedRoot, "data", "workfunny.db"));
@@ -2289,6 +2290,8 @@ public sealed class SseChatService : IDisposable
             return;
         }
 
+        _cloudApi.SessionInvalidated -= OnCloudSessionInvalidated;
+
         foreach (var active in _activeTurns.Values)
         {
             try
@@ -2401,6 +2404,9 @@ public sealed class SseChatService : IDisposable
             Source: "lsp_push",
             WorkspacePath: ev.WorkspaceKey.Value));
     }
+
+    private void OnCloudSessionInvalidated(string code, string message)
+        => Emit("auth.sessionInvalidated", new { code, message });
 
     private sealed record ActiveTurn(string TurnId, CancellationTokenSource Cts, Task Task);
 

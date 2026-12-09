@@ -202,23 +202,48 @@ public sealed class PromptAssemblerTests : IDisposable
         Assert.Equal("system", openAiMsgs[0].Role);
         Assert.Equal(1, openAiMsgs.Count(m => m.Role == "system"));
 
-        // Zone D reminder is attached to latest user message
+        // Zone D reminder is appended as a standalone trailing user message (never mutating prior messages)
         var lastContent = assembledPlan.ZoneCAndDMessages[^1].Content?.ToString() ?? string.Empty;
+        Assert.Equal("user", assembledPlan.ZoneCAndDMessages[^1].Role);
         Assert.Contains("<context_reminder>", lastContent, StringComparison.Ordinal);
         Assert.Contains("current_date: 2026-12-02 (Wednesday)", lastContent, StringComparison.Ordinal);
         Assert.Contains("work_mode: plan", lastContent, StringComparison.Ordinal);
         Assert.Contains("force_summary: credits_low_summary", lastContent, StringComparison.Ordinal);
         Assert.Contains("nudge: Please wrap up within 2 steps.", lastContent, StringComparison.Ordinal);
 
-        // Multimodal user message also receives Zone D reminder cleanly
+        // Multimodal user message stays byte-identical; Zone D reminder is appended as trailing user message
         var multiUser = new ChatCompletionMessage("user", new object[]
         {
             new { type = "text", text = "Describe this image" },
             new { type = "image_url", image_url = new { url = "data:image/png;base64,AAAA" } }
         });
         var appendedMulti = PromptAssembler.AppendContextReminder([multiUser], new ContextReminderData(new DateOnly(2026, 12, 2)));
+        Assert.Equal(2, appendedMulti.Count);
         var parts = Assert.IsAssignableFrom<IReadOnlyList<object>>(appendedMulti[0].Content);
-        Assert.Equal(3, parts.Count);
+        Assert.Equal(2, parts.Count);
+        Assert.Contains("<context_reminder>", appendedMulti[1].Content?.ToString() ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AppendContextReminder_PreservesByteIdenticalPrefixAcrossTurnsAndToolSteps()
+    {
+        var userTurn1 = new ChatCompletionMessage("user", "具体工具能力");
+        var turn1 = PromptAssembler.AppendContextReminder(
+            [userTurn1],
+            new ContextReminderData(new DateOnly(2026, 12, 9), WorkModes.Standard));
+
+        // Turn 2: history contains userTurn1 + assistant reply + new userTurn2
+        var assistantTurn1 = new ChatCompletionMessage("assistant", "已收到。");
+        var userTurn2 = new ChatCompletionMessage("user", "继续");
+        var turn2 = PromptAssembler.AppendContextReminder(
+            [userTurn1, assistantTurn1, userTurn2],
+            new ContextReminderData(new DateOnly(2026, 12, 9), WorkModes.Standard));
+
+        // Prior userTurn1 in turn2 must be 100% byte-identical to turn1[0] (no <context_reminder> stripped/mutated)
+        Assert.Equal(turn1[0].Content?.ToString(), turn2[0].Content?.ToString());
+        Assert.Equal("具体工具能力", turn2[0].Content?.ToString());
+        Assert.Equal("继续", turn2[2].Content?.ToString());
+        Assert.Contains("<context_reminder>", turn2[^1].Content?.ToString() ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
