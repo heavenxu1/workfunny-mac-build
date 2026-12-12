@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <AssemblyName>WorkFunny.Engine.Daemon</AssemblyName>
+    <RootNamespace>WorkFunny.Engine.Daemon</RootNamespace>
+    <Version>3.2.27</Version>
+    <Product>WorkFunny Desktop Engine Daemon</Product>
+    <Company>WorkFunny</Company>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TieredCompilation>true</TieredCompilation>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Explicit per-RID sherpa-onnx native runtime dispatch (.NET SDK does not propagate RuntimeIdentifier to ProjectReference) -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'osx-arm64'" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.osx-x64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'osx-x64'" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == ''" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.linux-x64" Version="2.0.3" Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WorkFunny.Contracts\WorkFunny.Contracts.csproj" />
+    <ProjectReference Include="..\WorkFunny.Engine\WorkFunny.Engine.csproj" />
+    <ProjectReference Include="..\WorkFunny.Platform.Abstractions\WorkFunny.Platform.Abstractions.csproj" />
+  </ItemGroup>
+
+  <!-- Explicit per-RID ripgrep binary dispatch -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-arm64' And Exists('..\..\tools\osx-arm64\rg')">
+    <Content Include="..\..\tools\osx-arm64\rg">
+      <Link>runtimes\osx-arm64\native\rg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64' And Exists('..\..\tools\osx-x64\rg')">
+    <Content Include="..\..\tools\osx-x64\rg">
+      <Link>runtimes\osx-x64\native\rg</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup Condition="('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == '') And Exists('..\..\tools\win-x64\rg.exe')">
+    <Content Include="..\..\tools\win-x64\rg.exe">
+      <Link>runtimes\win-x64\native\rg.exe</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>
